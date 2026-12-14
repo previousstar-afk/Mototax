@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>mototax</title>
+<meta name="claude:search" content="Motokurye için gri temalı, sade bir kazanç ve masraf takip uygulaması. Günlük paket sayacı, bahşiş, yakıt ve masraf girişi, haftalık ve aylık net kazanç raporu, motor modeline göre yağ değişimi ve bakım hatırlatıcısı içerir. Kurye defteri, paket hesaplayıcı, motor bakım takvimi gibi çalışır.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e2e2e0,#141415);--card:light-dark(#f6f6f5,#222224);--line:light-dark(#cfcfcc,#333336);--ink:light-dark(#19191a,#ededed);--mute:light-dark(#646467,#9d9da1);--soft:light-dark(#d9d9d6,#2e2e31);--acc:#ffc928;--red:light-dark(#c62f2f,#ff6b6b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Manrope,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+input,select,textarea{width:100%;min-height:48px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);font-size:17px}
+label{display:block;font-weight:700;font-size:14px;margin:0 0 6px;color:var(--mute)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;margin-bottom:12px}
+.sub{color:var(--mute);font-size:14px;margin-top:6px}
+.btn{min-height:48px;padding:0 18px;border-radius:12px;border:0;background:var(--ink);color:var(--bg);font-weight:700}
+.btn.acc{background:var(--acc);color:#19191a}
+.btn.ghost{background:var(--soft);color:var(--ink)}
+.btn.red{background:var(--red);color:#fff}
+.row{display:flex;gap:8px}
+.row input{flex:1;width:auto}
+.row .btn{flex:none}
+.lnk{border:0;background:none;color:var(--mute);text-decoration:underline;padding:0;font-size:14px}
+h2{font-size:20px;margin:18px 4px 10px;line-height:1.2}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;background:var(--bg);border-bottom:1px solid var(--line)}
+.logo{font-weight:800;font-size:23px;letter-spacing:-.03em;display:flex;align-items:center;gap:8px}
+.logo i{width:16px;height:16px;border-radius:5px;background:var(--acc);box-shadow:inset 0 0 0 3px #19191a}
+#hdr{color:var(--mute);font-size:14px;font-weight:700}
+main{max-width:560px;margin:0 auto;padding:14px 14px 110px}
+</style>
+<header class="top"><div class="logo"><i></i>mototax</div><span id="hdr"></span></header>
+<main id="app"><div class="card">Yükleniyor…</div></main>
+
+<style>
+nav{position:fixed;bottom:0;left:0;right:0;z-index:6;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:var(--card);border-top:1px solid var(--line)}
+nav[hidden]{display:none}
+nav a{display:flex;flex-direction:column;align-items:center;gap:2px;padding:9px 0 11px;color:var(--mute);text-decoration:none;font-size:13px;font-weight:700}
+nav a svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+nav a.on{color:var(--ink)}
+nav a.on svg{stroke:var(--ink)}
+nav a.on span{background:var(--acc);color:#19191a;border-radius:8px;padding:0 8px}
+</style>
+<nav id="nav">
+<a href="#bugun" data-t="bugun"><svg viewBox="0 0 24 24"><path d="M3 8l9-5 9 5v8l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg><span>Bugün</span></a>
+<a href="#rapor" data-t="rapor"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Rapor</span></a>
+<a href="#motor" data-t="motor"><svg viewBox="0 0 24 24"><circle cx="5.5" cy="16.5" r="3.5"/><circle cx="18.5" cy="16.5" r="3.5"/><path d="M5.5 16.5L9 9h5l4.5 7.5M14 9l-1.5-4H10"/></svg><span>Motor</span></a>
+<a href="#ayarlar" data-t="ayarlar"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg><span>Ayarlar</span></a>
+</nav>
+
+<style>
+.dnav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
+.dt{text-align:center;line-height:1.25}
+.dt b{display:block;font-size:17px}
+.dt small{color:var(--mute);font-weight:700}
+.ib{width:48px;height:48px;flex:none;border-radius:14px;border:1px solid var(--line);background:var(--card);font-size:24px;font-weight:700;line-height:1}
+.ib:disabled{opacity:.35}
+.warn{display:block;width:100%;text-align:left;border:0;border-radius:14px;padding:12px 14px;margin-bottom:10px;background:var(--acc);color:#19191a;font-size:15px}
+.warn.due{background:var(--red);color:#fff}
+.net small{font-weight:700;color:var(--mute)}
+.big{font-size:clamp(40px,12vw,52px);font-weight:800;line-height:1.05;letter-spacing:-.03em}
+.neg{color:var(--red)}
+.pkrow{display:flex;align-items:center;gap:12px}
+.pkn{flex:1;text-align:center;line-height:1}
+.pkn span{display:block;font-size:48px;font-weight:800;letter-spacing:-.03em}
+.pkn small{color:var(--mute);font-weight:700}
+.plus{flex:1.4;height:76px;border:0;border-radius:16px;background:var(--acc);color:#19191a;font-size:22px;font-weight:800;box-shadow:0 3px 0 #c99a00}
+.plus:active{transform:translateY(2px);box-shadow:0 1px 0 #c99a00}
+.quick{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.quick button{min-height:52px;border-radius:14px;border:1px solid var(--line);background:var(--card);font-weight:700}
+.list{list-style:none;margin:0;padding:0}
+.list li{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+.list li:first-child{border-top:0}
+.list .g{flex:1}
+.list .v{font-weight:800}
+.x{width:40px;height:40px;border-radius:10px;border:0;background:var(--soft);font-size:18px}
+.plusv{color:inherit}
+</style>
+
+<style>
+.seg{display:grid;grid-template-columns:1fr 1fr;background:var(--soft);border-radius:14px;padding:4px;margin-bottom:12px}
+.seg button{min-height:44px;border:0;border-radius:10px;background:none;font-weight:700;color:var(--mute)}
+.seg button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 2px #0002}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.stats div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px}
+.stats small{display:block;color:var(--mute);font-size:13px;font-weight:700}
+.stats b{font-size:21px;letter-spacing:-.02em}
+.chart{display:flex;align-items:flex-end;gap:3px;height:150px;border-bottom:2px solid var(--line);padding-top:8px}
+.chart div{flex:1;height:100%;display:flex;align-items:flex-end}
+.chart b{display:block;width:100%;background:var(--ink);border-radius:4px 4px 0 0;min-height:2px}
+.chart .n b{background:var(--red)}
+.chart .t b{background:var(--acc)}
+.cl{display:flex;gap:3px;margin-top:4px;font-size:12px;color:var(--mute);text-align:center}
+.cl span{flex:1;overflow:hidden;white-space:nowrap}
+.dl li{cursor:pointer}
+</style>
+
+<style>
+.mi{padding:14px 0;border-top:1px solid var(--line)}
+.mi:first-of-type{border-top:0}
+.mh{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
+.mh b{display:block}
+.mh small{color:var(--mute);font-size:14px}
+.mi.soon small{color:light-dark(#8a6a00,var(--acc));font-weight:700}
+.mi.due small{color:var(--red);font-weight:700}
+.bar{height:10px;background:var(--soft);border-radius:5px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--mute);border-radius:5px}
+.soon .bar i{background:var(--acc)}
+.due .bar i{background:var(--red)}
+.done{min-height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg);font-weight:700;flex:none}
+.odo{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.ivr{display:flex;align-items:center;gap:8px;margin-top:8px}
+.ivr input{min-height:42px;font-size:16px}
+</style>
+
+<style>
+.fl{margin-bottom:14px}
+.radio{display:grid;gap:8px}
+.radio button{text-align:left;min-height:52px;padding:10px 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg)}
+.radio button.on{border:2px solid var(--ink);font-weight:700}
+.radio small{display:block;color:var(--mute);font-weight:500;font-size:13px}
+textarea{min-height:110px;font-size:13px;font-family:ui-monospace,monospace}
+.ok{color:var(--mute);font-size:14px}
+</style>
+
+<style>
+#sheet{position:fixed;inset:0;z-index:20}
+#sheet[hidden]{display:none}
+.shbg{position:absolute;inset:0;background:#0008;border:0;width:100%}
+.sh{position:absolute;left:0;right:0;bottom:0;max-width:560px;margin:0 auto;background:var(--card);border-radius:22px 22px 0 0;padding:20px 16px 24px}
+.sh h3{margin:0 0 14px;font-size:20px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.chips button{min-height:44px;padding:0 14px;border-radius:22px;border:1px solid var(--line);background:var(--bg);font-weight:700}
+.chips button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.amt{font-size:28px;font-weight:800;min-height:60px}
+.sh .row .btn{flex:1}
+</style>
+<div id="sheet" hidden><button class="shbg" data-a="close" aria-label="Kapat"></button><div class="sh" id="sh" role="dialog" aria-modal="true"></div></div>
+
+<script>
+{
+const KEY='mototax.v1';
+const MODELS={
+ pcx:{n:'Honda PCX 125',ty:'s',c:2.1,oil:3000},
+ nmax125:{n:'Yamaha NMAX 125',ty:'s',c:2.2,oil:3000},
+ nmax155:{n:'Yamaha NMAX 155',ty:'s',c:2.4,oil:3000},
+ dio:{n:'Honda Dio / Activa 110',ty:'s',c:2.0,oil:3000},
+ sym:{n:'SYM Jet 14 / Kymco Agility 125',ty:'s',c:2.5,oil:2500},
+ cnscoot:{n:'Mondial / Kuba / RKS scooter 125',ty:'s',c:2.8,oil:2000},
+ cg:{n:'Honda CG 125 / Yamaha YBR 125',ty:'v',c:2.3,oil:2500},
+ cb:{n:'Honda CB 125F',ty:'v',c:1.8,oil:2500},
+ bajaj:{n:'Bajaj Boxer / Pulsar 150',ty:'v',c:2.5,oil:2500},
+ cnvites:{n:'Mondial / Kuba / RKS 125 (vitesli)',ty:'v',c:2.8,oil:2000},
+ other:{n:'Diğer / listede yok',ty:'s',c:2.5,oil:2500}
+};
+const ITEMS={
+ s:[['yag','Motor yağı',0,180],['disli','Dişli (şanzıman) yağı',10000],['hava','Hava filtresi',8000],['buji','Buji',8000],['kayis','V-kayış ve makaralar',18000],['balata','Fren balatası kontrolü',5000],['lastik','Lastik kontrol / değişim',12000]],
+ v:[['yag','Motor yağı',0,180],['zincir','Zincir yağlama / gerdirme',600],['set','Zincir-dişli seti',15000],['hava','Hava filtresi',6000],['buji','Buji',8000],['balata','Fren balatası kontrolü',5000],['lastik','Lastik kontrol / değişim',12000]]
+};
+const EXP={yemek:'Yemek',tel:'Telefon / hat',tamir:'Tamir / parça',ceza:'Ceza / otopark',diger:'Diğer'};
+const DEF={setup:false,model:'pcx',rate:0,daily:0,fuelPrice:0,cons:2.1,fuelMode:'tahmin',startOdo:null,iv:{},u:0};
+
+const app=document.getElementById('app'),nav=document.getElementById('nav'),sheet=document.getElementById('sheet'),shEl=document.getElementById('sh'),hdr=document.getElementById('hdr');
+
+/* ---------- helpers ---------- */
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const parseK=k=>{const [y,m,d]=k.split('-').map(Number);return new Date(y,m-1,d)};
+const today=()=>ymd(new Date());
+const addDays=(k,n)=>{const d=parseK(k);d.setDate(d.getDate()+n);return ymd(d)};
+const nf0=new Intl.NumberFormat('tr-TR',{maximumFractionDigits:0});
+const nf1=new Intl.NumberFormat('tr-TR',{maximumFractionDigits:1});
+const nf2=new Intl.NumberFormat('tr-TR',{maximumFractionDigits:2});
+const tl=(n,dec)=>(dec?nf2:nf0).format(Math.round((+n||0)*100)/100)+' ₺';
+const fmtN=n=>nf0.format(+n||0);
+const num=v=>{let s=String(v??'').trim().replace(/\s|₺/g,'');if(!s)return NaN;if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');return parseFloat(s)};
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const dayLabel=k=>parseK(k).toLocaleDateString('tr-TR',{weekday:'long',day:'numeric',month:'long'});
+const buzz=()=>{try{navigator.vibrate&&navigator.vibrate(12)}catch(e){}};
+
+/* ---------- state ---------- */
+let S={settings:{...DEF},days:{},log:[],del:[]};
+try{const raw=localStorage.getItem(KEY);if(raw){const o=JSON.parse(raw);S={settings:{...DEF,...(o.settings||{})},days:o.days||{},log:o.log||[],del:o.del||[]}}}catch(e){}
+let cur=today(),rp={m:'w',off:0},editIv=false,sh=null,resetArm=false,syncTxt='Veriler bu cihazda saklanıyor.';
+
+const model=()=>MODELS[S.settings.model]||MODELS.other;
+function persist(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+function touch(key){const t=Date.now();if(key==='settings')S.settings.u=t;else if(key.startsWith('d_')){const d=S.days[key.slice(2)];if(d)d.u=t}else if(key.startsWith('m_')){const l=S.log.find(x=>x.id===key.slice(2));if(l)l.u=t}persist();queue(key,'set')}
+function day(k,make){let d=S.days[k];if(!d&&make){d=S.days[k]={k,p:0,r:+S.settings.rate||0,dy:+S.settings.daily||0,it:[],odo:null,u:0}}return d}
+
+/* ---------- calculations ---------- */
+function prevOdo(k){let best=null,bk='';for(const [dk,d] of Object.entries(S.days)){if(dk<k&&d.odo!=null&&dk>bk){bk=dk;best=+d.odo}}if(best==null&&S.settings.startOdo!=null&&S.settings.startOdo!=='')best=+S.settings.startOdo;return best}
+function curOdo(){let m=S.settings.startOdo!=null?+S.settings.startOdo||0:0;for(const d of Object.values(S.days))if(d.odo!=null)m=Math.max(m,+d.odo);for(const l of S.log)m=Math.max(m,+l.odo||0);return m}
+function calc(k){
+ const d=S.days[k]||{p:0,r:+S.settings.rate||0,dy:+S.settings.daily||0,it:[],odo:null};
+ const p=+d.p||0,r=+d.r||0,dy=p>0?(+d.dy||0):0;
+ let tip=0,fuelR=0,ex=0;for(const i of d.it||[]){const v=+i.tl||0;if(i.t==='bahsis')tip+=v;else if(i.t==='yakit')fuelR+=v;else ex+=v}
+ const pv=prevOdo(k);const km=(d.odo!=null&&pv!=null)?Math.max(0,+d.odo-pv):0;
+ const fuelEst=km*(+S.settings.cons||0)/100*(+S.settings.fuelPrice||0);
+ const fuel=S.settings.fuelMode==='gercek'?fuelR:fuelEst;
+ const mt=S.log.filter(l=>l.k===k).reduce((a,l)=>a+(+l.tl||0),0);
+ const gross=p*r+dy+tip,cost=fuel+ex+mt;
+ return {p,r,dy,tip,km,fuel,fuelEst,ex,mt,gross,cost,net:gross-cost,pv,odo:d.odo,has:!!S.days[k]&&(p>0||(d.it||[]).length>0||d.odo!=null)||mt>0};
+}
+function mStatus(){
+ const m=model(),co=curOdo();
+ return ITEMS[m.ty].map(([key,n,def,days])=>{
+  const iv=Math.max(1,+(S.settings.iv[key]??(key==='yag'?m.oil:def))||1);
+  const last=S.log.filter(l=>l.it===key).sort((a,b)=>(+b.odo||0)-(+a.odo||0))[0];
+  const base=last?+last.odo:(+S.settings.startOdo||0);
+  const rem=base+iv-co;
+  let dl=null;if(days&&last&&!last.init)dl=days-Math.floor((Date.now()-parseK(last.k))/864e5);
+  const lim=Math.max(150,iv*.15);
+  let st='ok';if(rem<=0||(dl!=null&&dl<=0))st='due';else if(rem<=lim||(dl!=null&&dl<=14))st='soon';
+  const pct=Math.min(100,Math.max(2,(co-base)/iv*100));
+  let txt;if(st==='due')txt=rem<=0?`zamanı geldi (${fmtN(-rem)} km geçti)`:'6 aylık süresi doldu';else txt=`${fmtN(rem)} km kaldı`+(dl!=null&&dl<=30?` · ${dl} gün`:'');
+  return {key,n,iv,base,rem,dl,st,pct,txt,last,days};
+ });
+}
+
+/* ---------- views ---------- */
+function vSetup(){
+ const s=S.settings;
+ return `<section class="card"><h2 style="margin:0 0 6px;font-size:26px">Hoş geldin</h2><p class="sub" style="margin:0 0 16px">Dört bilgiyi gir, gerisini mototax hesaplasın. Hepsini sonra Ayarlar'dan değiştirebilirsin.</p>
+ <div class="fl"><label for="su-m">Motorun</label><select id="su-m">${Object.entries(MODELS).map(([k,m])=>`<option value="${k}" ${k===s.model?'selected':''}>${esc(m.n)}</option>`).join('')}</select></div>
+ <div class="fl"><label for="su-o">Motorun şu anki km'si (gösterge)</label><input id="su-o" inputmode="numeric" placeholder="ör. 24500"></div>
+ <div class="fl"><label for="su-y">Son yağ değişimini kaçıncı km'de yaptın? (bilmiyorsan boş bırak)</label><input id="su-y" inputmode="numeric" placeholder="ör. 23000"></div>
+ <div class="fl"><label for="su-r">Paket başı ücret (₺)</label><input id="su-r" inputmode="decimal" placeholder="ör. 45"></div>
+ <div class="fl"><label for="su-f">Benzin litre fiyatı (₺)</label><input id="su-f" inputmode="decimal" placeholder="Pompadaki fiyat"></div>
+ <p class="sub" id="su-err" style="color:var(--red)"></p>
+ <button class="btn acc" style="width:100%;min-height:56px;font-size:18px" data-a="setup">Başla</button></section>`;
+}
+
+function vToday(){
+ const k=cur,d=S.days[k]||{},c=calc(k),isT=k===today();
+ const warns=isT?mStatus().filter(x=>x.st!=='ok'):[];
+ let kmTxt;
+ if(c.km>0)kmTxt=`Bugün <b>${fmtN(c.km)} km</b> · yakıt ≈ ${tl(c.fuelEst)}`;
+ else if(c.pv==null)kmTxt='Gün sonunda göstergedeki km\'yi yaz; günlük km ve yakıt otomatik hesaplanır.';
+ else kmTxt=`Önceki kayıt: ${fmtN(c.pv)} km`;
+ const items=(d.it||[]).slice().reverse();
+ const mt=S.log.filter(l=>l.k===k&&+l.tl>0);
+ const gercek=S.settings.fuelMode==='gercek';
+ return `
+ <div class="dnav"><button class="ib" data-a="dprev" aria-label="Önceki gün">‹</button><div class="dt"><b>${esc(dayLabel(k))}</b>${isT?'<small>Bugün</small>':'<button class="lnk" data-a="dtoday">Bugüne dön</button>'}</div><button class="ib" data-a="dnext" ${isT?'disabled':''} aria-label="Sonraki gün">›</button></div>
+ ${warns.map(w=>`<button class="warn ${w.st}" data-a="go" data-v="motor"><b>${esc(w.n)}:</b> ${esc(w.txt)}</button>`).join('')}
+ <section class="card net"><small>Net kazanç</small><div class="big ${c.net<0?'neg':''}">${tl(c.net)}</div><div class="sub">Gelir ${tl(c.gross)} · Gider ${tl(c.cost)}${!gercek&&c.fuel?` (yakıt ≈ ${tl(c.fuel)})`:''}</div></section>
+ <section class="card"><div class="pkrow"><button class="ib" data-a="pminus" aria-label="Bir paket çıkar">−</button><div class="pkn"><span>${c.p}</span><small>paket</small></div><button class="plus" data-a="pplus">+ Paket</button></div>
+ <div class="sub">${c.p} × ${tl(c.r,1)} = <b>${tl(c.p*c.r)}</b>${c.dy?` · günlük sabit ${tl(c.dy)}`:''}${!c.r?' · <button class="lnk" data-a="go" data-v="ayarlar">Paket ücretini gir</button>':''}</div></section>
+ <div class="quick"><button data-a="add" data-v="bahsis">+ Bahşiş</button>${gercek?'<button data-a="add" data-v="yakit">+ Yakıt</button>':''}<button data-a="add" data-v="masraf">+ Masraf</button></div>
+ <section class="card"><label for="odo">Gün sonu gösterge km</label><div class="row"><input id="odo" inputmode="numeric" placeholder="${c.pv!=null?esc(fmtN(c.pv))+' üstü':'ör. 24500'}" value="${d.odo!=null?esc(d.odo):''}"><button class="btn" data-a="saveodo">Kaydet</button></div><div class="sub" id="odo-msg">${kmTxt}</div></section>
+ ${items.length||mt.length?`<section class="card"><b>Günün kayıtları</b><ul class="list" style="margin-top:6px">
+  ${items.map(i=>`<li><span class="g">${i.t==='bahsis'?'Bahşiş':i.t==='yakit'?'Yakıt':esc(EXP[i.t]||'Masraf')}</span><span class="v">${i.t==='bahsis'?'+':'−'}${tl(i.tl,1)}</span><button class="x" data-a="delit" data-v="${esc(i.id)}" aria-label="Sil">×</button></li>`).join('')}
+  ${mt.map(l=>`<li><span class="g">Bakım: ${esc(itemName(l.it))}</span><span class="v">−${tl(l.tl,1)}</span></li>`).join('')}
+ </ul></section>`:''}`;
+}
+
+function itemName(key){for(const t of Object.values(ITEMS))for(const i of t)if(i[0]===key)return i[1];return 'Bakım'}
+
+function range(){
+ const t=parseK(today());
+ if(rp.m==='w'){const s=new Date(t);s.setDate(s.getDate()-((s.getDay()+6)%7)+rp.off*7);const e=new Date(s);e.setDate(e.getDate()+6);return [s,e]}
+ const s=new Date(t.getFullYear(),t.getMonth()+rp.off,1);return [s,new Date(s.getFullYear(),s.getMonth()+1,0)];
+}
+function vReport(){
+ const [s,e]=range(),keys=[];for(let d=new Date(s);d<=e;d.setDate(d.getDate()+1))keys.push(ymd(d));
+ const rows=keys.map(k=>({k,...calc(k)}));
+ const T=rows.reduce((a,r)=>{for(const f of ['p','gross','net','km','fuel','ex','mt','tip'])a[f]+=r[f];if(r.p>0)a.wd++;return a},{p:0,gross:0,net:0,km:0,fuel:0,ex:0,mt:0,tip:0,wd:0});
+ const lbl=rp.m==='w'?`${s.getDate()} ${s.toLocaleDateString('tr-TR',{month:'short'})} – ${e.getDate()} ${e.toLocaleDateString('tr-TR',{month:'short',year:'numeric'})}`:s.toLocaleDateString('tr-TR',{month:'long',year:'numeric'});
+ const mx=Math.max(1,...rows.map(r=>Math.abs(r.net)));
+ const tk=today(),wn=['Pzt','Sal','Çar','Per','Cum','Cmt','Paz'];
+ const list=rows.filter(r=>r.has).reverse();
+ const st=[['Gelir',tl(T.gross)],['Paket',fmtN(T.p)],['Çalışılan gün',T.wd],['Günlük ort. paket',T.wd?nf1.format(T.p/T.wd):'0'],['Paket başı net',T.p?tl(T.net/T.p,1):'—'],['Km',fmtN(T.km)],['Yakıt',tl(T.fuel)],['Masraf + bakım',tl(T.ex+T.mt)]];
+ return `
+ <div class="seg"><button class="${rp.m==='w'?'on':''}" data-a="rm" data-v="w">Haftalık</button><button class="${rp.m==='m'?'on':''}" data-a="rm" data-v="m">Aylık</button></div>
+ <div class="dnav"><button class="ib" data-a="rprev" aria-label="Önceki dönem">‹</button><div class="dt"><b>${esc(lbl)}</b>${rp.off?'<button class="lnk" data-a="rnow">Bu döneme dön</button>':`<small>${rp.m==='w'?'Bu hafta':'Bu ay'}</small>`}</div><button class="ib" data-a="rnext" ${rp.off>=0?'disabled':''} aria-label="Sonraki dönem">›</button></div>
+ <section class="card"><small style="font-weight:700;color:var(--mute)">Net kazanç</small><div class="big ${T.net<0?'neg':''}">${tl(T.net)}</div>
+ <div class="chart" style="margin-top:14px" aria-label="Günlük net kazanç grafiği">${rows.map(r=>`<div class="${r.net<0?'n':''} ${r.k===tk?'t':''}" title="${esc(r.k)}: ${esc(tl(r.net))}"><b style="height:${r.net?Math.max(2,Math.abs(r.net)/mx*100):0}%"></b></div>`).join('')}</div>
+ <div class="cl">${rows.map((r,i)=>`<span>${rp.m==='w'?wn[i]:((i+1)%5===0||i===0?i+1:'')}</span>`).join('')}</div></section>
+ <div class="stats">${st.map(([a,b])=>`<div><small>${a}</small><b>${b}</b></div>`).join('')}</div>
+ ${S.settings.fuelMode==='tahmin'?'<p class="sub" style="margin:-4px 4px 12px">Yakıt, girdiğin gösterge km\'si ve motorunun tüketimiyle tahmin edilir.</p>':''}
+ <section class="card"><b>Günler</b>${list.length?`<ul class="list dl" style="margin-top:6px">${list.map(r=>`<li data-a="open" data-v="${r.k}"><span class="g">${esc(parseK(r.k).toLocaleDateString('tr-TR',{weekday:'short',day:'numeric',month:'short'}))}<br><small style="color:var(--mute)">${r.p} paket${r.km?` · ${fmtN(r.km)} km`:''}</small></span><span class="v ${r.net<0?'neg':''}">${tl(r.net)}</span></li>`).join('')}</ul>`:'<p class="sub">Bu dönemde kayıt yok.</p>'}</section>`;
+}
+
+function vMotor(){
+ const m=model(),co=curOdo(),ms=mStatus();
+ const ord={due:0,soon:1,ok:2};ms.sort((a,b)=>ord[a.st]-ord[b.st]||a.rem-b.rem);
+ const hist=S.log.slice().sort((a,b)=>(b.k+String(b.odo).padStart(8,'0')).localeCompare(a.k+String(a.odo).padStart(8,'0'))).slice(0,15);
+ return `
+ <section class="card"><div class="odo"><div><small style="font-weight:700;color:var(--mute)">${esc(m.n)}</small><div class="big">${fmtN(co)} km</div></div><button class="lnk" data-a="go" data-v="ayarlar">Motoru değiştir</button></div>
+ <div class="sub">Km, Bugün ekranında girdiğin gösterge değerinden güncellenir. Ortalama tüketim: ${nf1.format(+S.settings.cons||0)} L/100 km</div></section>
+ <h2>Bakım takvimi</h2>
+ <section class="card">${ms.map(x=>`<div class="mi ${x.st}"><div class="mh"><div><b>${esc(x.n)}</b><small>${esc(x.txt)}</small></div><button class="done" data-a="mdone" data-v="${x.key}">Yapıldı</button></div><div class="bar"><i style="width:${x.pct}%"></i></div>
+ ${editIv?`<div class="ivr"><label for="iv-${x.key}" style="margin:0;flex:none">Her</label><input id="iv-${x.key}" data-iv="${x.key}" inputmode="numeric" value="${x.iv}"><span style="flex:none">km'de</span></div>`:`<div class="sub" style="margin-top:4px">Her ${fmtN(x.iv)} km${x.days?' veya 6 ayda':''} · son: ${fmtN(x.base)} km</div>`}</div>`).join('')}
+ <div class="row" style="margin-top:12px"><button class="btn ghost" style="flex:1" data-a="editiv">${editIv?'Bitti':'Aralıkları düzenle'}</button>${editIv?'<button class="btn ghost" data-a="ivreset">Varsayılan</button>':''}</div>
+ <p class="sub">Aralıklar kurye kullanımı (yoğun şehir içi) için tahmini değerlerdir. Motorunun kullanım kılavuzu veya ustan farklı söylüyorsa kendi değerini gir.</p></section>
+ <h2>Bakım geçmişi</h2>
+ <section class="card">${hist.length?`<ul class="list">${hist.map(l=>`<li><span class="g"><b>${esc(itemName(l.it))}</b><br><small style="color:var(--mute)">${l.init?'Kurulumda girildi':esc(parseK(l.k).toLocaleDateString('tr-TR',{day:'numeric',month:'short',year:'numeric'}))} · ${fmtN(l.odo)} km</small></span><span class="v">${l.tl?tl(l.tl):''}</span><button class="x" data-a="dellog" data-v="${esc(l.id)}" aria-label="Sil">×</button></li>`).join('')}</ul>`:'<p class="sub" style="margin:0">Henüz bakım kaydı yok. Bir bakım yaptığında yukarıdan “Yapıldı”ya bas.</p>'}</section>`;
+}
+
+function vSettings(){
+ const s=S.settings;
+ const f=(id,l,v,h,mode)=>`<div class="fl"><label for="${id}">${l}</label><input id="${id}" data-s="${id}" inputmode="${mode||'decimal'}" value="${v==null||v===''?'':esc(String(v).replace('.',','))}">${h?`<div class="sub">${h}</div>`:''}</div>`;
+ return `
+ <h2>Kazanç</h2>
+ <section class="card">${f('rate','Paket başı ücret (₺)',s.rate||'')}${f('daily','Günlük sabit ücret / yevmiye (₺)',s.daily||'','Paket taşıdığın günlere eklenir. Yoksa 0 bırak.')}<p class="sub" style="margin:0">Yeni ücret bugünden itibaren geçerli olur; eski günler kendi ücretiyle kalır.</p></section>
+ <h2>Motor ve yakıt</h2>
+ <section class="card"><div class="fl"><label for="model">Motor modeli</label><select id="model" data-s="model">${Object.entries(MODELS).map(([k,m])=>`<option value="${k}" ${k===s.model?'selected':''}>${esc(m.n)}</option>`).join('')}</select><div class="sub">Model değişince tüketim ve bakım aralıkları o modele göre ayarlanır.</div></div>
+ ${f('fuelPrice','Benzin litre fiyatı (₺)',s.fuelPrice||'')}${f('cons','Ortalama tüketim (litre / 100 km)',s.cons||'','Tahmini değer; kendi motorunun gerçek tüketimini biliyorsan onu yaz.')}
+ <label>Yakıt masrafı nasıl hesaplansın?</label><div class="radio">
+ <button class="${s.fuelMode==='tahmin'?'on':''}" data-a="fm" data-v="tahmin">Km'ye göre otomatik<small>Gün sonu gösterge km'sini girersin, yakıt tutarı hesaplanır.</small></button>
+ <button class="${s.fuelMode==='gercek'?'on':''}" data-a="fm" data-v="gercek">Aldığım yakıtı gireceğim<small>Her dolumda “+ Yakıt”a basıp ödediğin tutarı yazarsın.</small></button></div></section>
+ <h2>Yedek</h2>
+ <section class="card"><p class="ok" style="margin-top:0">${esc(syncTxt)}</p>
+ <div class="row"><button class="btn ghost" style="flex:1" data-a="exp">Yedeği kopyala</button><button class="btn ghost" style="flex:1" data-a="impshow">Yedek yükle</button></div>
+ <div id="bk"></div></section>
+ <section class="card"><button class="btn ${resetArm?'red':'ghost'}" style="width:100%" data-a="reset">${resetArm?'Emin misin? Evet, her şeyi sil':'Tüm verileri sil'}</button>${resetArm?'<button class="lnk" style="display:block;margin:10px auto 0" data-a="resetno">Vazgeç</button>':''}</section>`;
+}
+
+/* ---------- sheet ---------- */
+function openSheet(mode,v){sh={mode,v,t:mode==='masraf'?'yemek':mode};renderSheet();sheet.hidden=false;setTimeout(()=>{const i=shEl.querySelector('input');i&&i.focus()},60)}
+function closeSheet(){sheet.hidden=true;sh=null}
+function renderSheet(){
+ if(!sh)return;let h='';
+ if(sh.mode==='mdone'){
+  const n=itemName(sh.v);
+  h=`<h3>${esc(n)} yapıldı</h3><div class="fl"><label for="sh-odo">Kaçıncı km'de?</label><input id="sh-odo" inputmode="numeric" value="${curOdo()||''}"></div><div class="fl"><label for="sh-amt">Ödediğin tutar (₺, isteğe bağlı)</label><input id="sh-amt" inputmode="decimal" placeholder="0"></div><p class="sub" style="margin-top:-6px">Tutar, ${esc(dayLabel(today()))} gününün giderine eklenir.</p>`;
+ }else{
+  const ttl={bahsis:'Bahşiş ekle',yakit:'Yakıt aldım',masraf:'Masraf ekle'}[sh.mode];
+  h=`<h3>${ttl}</h3>${sh.mode==='masraf'?`<div class="chips">${Object.entries(EXP).map(([k,l])=>`<button class="${sh.t===k?'on':''}" data-a="chip" data-v="${k}">${l}</button>`).join('')}</div>`:''}
+  <div class="fl"><label for="sh-amt">Tutar (₺)</label><input id="sh-amt" class="amt" inputmode="decimal" placeholder="0"></div>`;
+ }
+ shEl.innerHTML=h+`<p class="sub" id="sh-err" style="color:var(--red)"></p><div class="row"><button class="btn ghost" data-a="close">Vazgeç</button><button class="btn acc" data-a="shsave">Kaydet</button></div>`;
+}
+function saveSheet(){
+ const err=shEl.querySelector('#sh-err');
+ if(sh.mode==='mdone'){
+  const o=num(shEl.querySelector('#sh-odo').value),a=num(shEl.querySelector('#sh-amt').value);
+  if(!(o>=0)){err.textContent='Km değerini gir.';return}
+  const l={id:uid(),k:today(),odo:Math.round(o),it:sh.v,tl:a>0?a:0,u:0};S.log.push(l);touch('m_'+l.id);
+ }else{
+  const a=num(shEl.querySelector('#sh-amt').value);if(!(a>0)){err.textContent='Bir tutar gir.';return}
+  const d=day(cur,true);d.it.push({id:uid(),t:sh.mode==='masraf'?sh.t:sh.mode,tl:a});touch('d_'+cur);
+ }
+ buzz();closeSheet();render();
+}
+
+/* ---------- render ---------- */
+function tab(){const h=location.hash.slice(1);return ['bugun','rapor','motor','ayarlar'].includes(h)?h:'bugun'}
+function render(){
+ if(!S.settings.setup){nav.hidden=true;hdr.textContent='';app.innerHTML=vSetup();return}
+ nav.hidden=false;const t=tab();
+ for(const a of nav.querySelectorAll('a'))a.classList.toggle('on',a.dataset.t===t);
+ hdr.textContent=fmtN(curOdo())+' km';
+ app.innerHTML=t==='rapor'?vReport():t==='motor'?vMotor():t==='ayarlar'?vSettings():vToday();
+}
+addEventListener('hashchange',()=>{scrollTo(0,0);render()});
+
+/* ---------- actions ---------- */
+document.addEventListener('click',e=>{
+ const el=e.target.closest('[data-a]');if(!el)return;
+ const a=el.dataset.a,v=el.dataset.v;
+ switch(a){
+  case 'setup':{
+   const o=num(document.getElementById('su-o').value),y=num(document.getElementById('su-y').value),r=num(document.getElementById('su-r').value),f=num(document.getElementById('su-f').value),mk=document.getElementById('su-m').value;
+   const er=document.getElementById('su-err');
+   if(!(o>=0)){er.textContent='Motorun şu anki km\'sini gir.';return}
+   if(!(r>0)){er.textContent='Paket başı ücreti gir.';return}
+   Object.assign(S.settings,{setup:true,model:mk,startOdo:Math.round(o),rate:r,fuelPrice:f>0?f:0,cons:MODELS[mk].c,iv:{}});
+   if(y>=0&&y<=o){const l={id:uid(),k:today(),odo:Math.round(y),it:'yag',tl:0,init:true,u:0};S.log.push(l);touch('m_'+l.id)}
+   touch('settings');location.hash='bugun';render();break}
+  case 'go':location.hash=v;break;
+  case 'pplus':{const d=day(cur,true);d.p=(+d.p||0)+1;touch('d_'+cur);buzz();render();break}
+  case 'pminus':{const d=day(cur,false);if(d&&d.p>0){d.p--;touch('d_'+cur);render()}break}
+  case 'dprev':cur=addDays(cur,-1);render();break;
+  case 'dnext':if(cur<today()){cur=addDays(cur,1);render()}break;
+  case 'dtoday':cur=today();render();break;
+  case 'add':openSheet(v);break;
+  case 'chip':sh.t=v;{const val=shEl.querySelector('#sh-amt').value;renderSheet();const i=shEl.querySelector('#sh-amt');i.value=val;i.focus()}break;
+  case 'close':closeSheet();break;
+  case 'shsave':saveSheet();break;
+  case 'saveodo':{
+   const i=document.getElementById('odo'),o=num(i.value),msg=document.getElementById('odo-msg');
+   const d=day(cur,true);
+   if(i.value.trim()===''){d.odo=null;touch('d_'+cur);render();break}
+   if(!(o>=0)){msg.textContent='Geçerli bir km gir.';break}
+   const pv=prevOdo(cur);if(pv!=null&&o<pv){msg.textContent=`Önceki kayıt ${fmtN(pv)} km; bundan küçük olamaz.`;break}
+   d.odo=Math.round(o);touch('d_'+cur);buzz();render();break}
+  case 'delit':{const d=day(cur,false);if(d){d.it=d.it.filter(x=>x.id!==v);touch('d_'+cur);render()}break}
+  case 'rm':rp={m:v,off:0};render();break;
+  case 'rprev':rp.off--;render();break;
+  case 'rnext':if(rp.off<0){rp.off++;render()}break;
+  case 'rnow':rp.off=0;render();break;
+  case 'open':cur=v;location.hash='bugun';render();break;
+  case 'mdone':openSheet('mdone',v);break;
+  case 'editiv':editIv=!editIv;render();break;
+  case 'ivreset':S.settings.iv={};touch('settings');render();break;
+  case 'dellog':S.log=S.log.filter(l=>l.id!==v);queue('m_'+v,'del');persist();render();break;
+  case 'fm':S.settings.fuelMode=v;touch('settings');render();break;
+  case 'exp':{
+   const txt=JSON.stringify({app:'mototax',v:1,settings:S.settings,days:S.days,log:S.log});
+   const bk=document.getElementById('bk');
+   const show=()=>{bk.innerHTML='<p class="sub">Aşağıdaki metni kopyalayıp güvenli bir yere (ör. kendine mesaj) kaydet.</p><textarea readonly id="bkt"></textarea>';const t=document.getElementById('bkt');t.value=txt;t.select()};
+   try{navigator.clipboard.writeText(txt).then(()=>{bk.innerHTML='<p class="sub">Yedek panoya kopyalandı. Kendine mesaj olarak gönderip saklayabilirsin.</p>'},show)}catch(err){show()}
+   break}
+  case 'impshow':document.getElementById('bk').innerHTML='<p class="sub">Daha önce kopyaladığın yedek metnini yapıştır. Mevcut verilerin yerine geçer.</p><textarea id="imp"></textarea><button class="btn" style="width:100%;margin-top:8px" data-a="imp">Yükle</button><p class="sub" id="imperr" style="color:var(--red)"></p>';break;
+  case 'imp':{
+   try{const o=JSON.parse(document.getElementById('imp').value);if(o.app!=='mototax'||!o.settings)throw 0;
+    for(const k of allKeys())S.del.push(k);
+    S={settings:{...DEF,...o.settings},days:o.days||{},log:Array.isArray(o.log)?o.log:[],del:S.del};
+    touch('settings');for(const k of Object.keys(S.days))touch('d_'+k);for(const l of S.log)touch('m_'+l.id);
+    location.hash='bugun';render();
+   }catch(err){document.getElementById('imperr').textContent='Bu metin geçerli bir mototax yedeği değil.'}
+   break}
+  case 'reset':
+   if(!resetArm){resetArm=true;render();break}
+   for(const k of allKeys())queue(k,'del');
+   S={settings:{...DEF},days:{},log:[],del:S.del};resetArm=false;cur=today();persist();render();break;
+  case 'resetno':resetArm=false;render();break;
+ }
+});
+document.addEventListener('change',e=>{
+ const el=e.target;
+ if(el.dataset.s){
+  const k=el.dataset.s,s=S.settings;
+  if(k==='model'){s.model=el.value;s.cons=MODELS[el.value].c;s.iv={};touch('settings');render();return}
+  const n=num(el.value);s[k]=n>=0?n:0;
+  if(k==='rate'||k==='daily'){const d=S.days[today()];if(d){d[k==='rate'?'r':'dy']=s[k];touch('d_'+today())}}
+  touch('settings');hdr.textContent=fmtN(curOdo())+' km';
+ }
+ if(el.dataset.iv){const n=num(el.value);if(n>0){S.settings.iv[el.dataset.iv]=Math.round(n);touch('settings')}}
+});
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&sh)closeSheet();
+ if(e.key==='Enter'&&sh&&e.target.tagName==='INPUT'){e.preventDefault();saveSheet()}
+ if(e.key==='Enter'&&e.target.id==='odo'){e.preventDefault();document.querySelector('[data-a=saveodo]').click()}
+});
+
+/* ---------- account sync (db) ---------- */
+let DB=null,COL=null;const pend=new Map();let timer=null,flushing=false;
+function allKeys(){return ['settings',...Object.keys(S.days).map(k=>'d_'+k),...S.log.map(l=>'m_'+l.id)]}
+function getLocal(key){if(key==='settings')return S.settings;if(key.startsWith('d_'))return S.days[key.slice(2)];if(key.startsWith('m_'))return S.log.find(l=>l.id===key.slice(2))}
+function queue(key,op){if(op==='del'&&!S.del.includes(key))S.del.push(key);if(op==='set')S.del=S.del.filter(x=>x!==key);pend.set(key,op);persist();clearTimeout(timer);timer=setTimeout(flush,900)}
+async function flush(){
+ if(!DB||flushing)return;flushing=true;
+ try{for(const [key,op] of [...pend]){
+  pend.delete(key);const ref=DB.doc(COL+'/'+key);
+  try{if(op==='del'){await ref.delete();S.del=S.del.filter(x=>x!==key)}else{const v=getLocal(key);if(v)await ref.set({key,u:v.u||0,j:JSON.stringify(v)})}}catch(err){pend.set(key,op);break}
+ }persist();syncTxt='Veriler bu cihazda ve Claude hesabında saklanıyor.'}finally{flushing=false}
+}
+async function initSync(){
+ try{
+  if(!window.claude||!claude.use)return;
+  const [db,user]=await Promise.all([claude.use('db'),claude.use('user')]);
+  if(!db||!user)return;const id=await user.id();if(!id)return;
+  DB=db;COL='data/users/'+id;
+  const qs=await db.collection(COL).get();
+  if(qs.metadata&&qs.metadata.fromCache){for(const k of allKeys())pend.set(k,'set');for(const k of S.del)pend.set(k,'del');return flush()}
+  const remote={};for(const d of qs.docs){const x=d.data();if(x&&x.key)remote[x.key]=x}
+  let changed=false;
+  for(const [key,x] of Object.entries(remote)){
+   if(S.del.includes(key))continue;const l=getLocal(key);
+   if(!l||(+x.u||0)>(+l.u||0)){let v;try{v=JSON.parse(x.j)}catch(err){continue}
+    if(key==='settings')S.settings={...DEF,...v};else if(key.startsWith('d_'))S.days[key.slice(2)]=v;else if(key.startsWith('m_')){S.log=S.log.filter(z=>z.id!==v.id);S.log.push(v)}changed=true}
+  }
+  for(const k of allKeys()){const l=getLocal(k),r=remote[k];if(!r||(+l.u||0)>(+r.u||0))pend.set(k,'set')}
+  for(const k of S.del)pend.set(k,'del');
+  syncTxt='Veriler bu cihazda ve Claude hesabında saklanıyor.';
+  if(changed){persist();if(!sh)render()}
+  flush();
+ }catch(err){}
+}
+
+render();
+setTimeout(initSync,0);
+}
+</script>
+</body>
+</html>

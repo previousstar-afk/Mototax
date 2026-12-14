@@ -21,7 +21,15 @@ jobs:
             curl -sfL -o "$(basename $f).ttf" "https://github.com/google/fonts/raw/main/ofl/$f.ttf"
           done
           ls -l
-      - run: gradle :app:assembleRelease --no-daemon
+      - name: İmza anahtarını aç
+        env:
+          MOTOTAX_KEY: ${{ secrets.MOTOTAX_KEY }}
+        run: |
+          if [ -z "$MOTOTAX_KEY" ]; then echo "::error::MOTOTAX_KEY gizli anahtarı depo ayarlarına eklenmemiş"; exit 1; fi
+          openssl enc -d -aes-256-cbc -pbkdf2 -in app/mototax.jks.enc -out app/mototax.jks -pass env:MOTOTAX_KEY
+      - env:
+          MOTOTAX_KEY: ${{ secrets.MOTOTAX_KEY }}
+        run: gradle :app:assembleRelease --no-daemon
       - run: cp app/build/outputs/apk/release/app-release.apk mototax.apk
       - uses: actions/upload-artifact@v4
         with: { name: mototax-apk, path: mototax.apk }

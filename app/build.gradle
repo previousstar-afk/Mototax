@@ -6,9 +6,17 @@ android {
         applicationId 'com.mototax.app'
         minSdk 24
         targetSdk 35
-        versionCode 2
-        versionName '1.1'
+        versionCode 3
+        versionName '1.2'
     }
-    buildTypes { release { minifyEnabled false; signingConfig signingConfigs.debug } }
+    signingConfigs {
+        mt {
+            storeFile file('mototax.jks')
+            storePassword System.getenv('MOTOTAX_KEY')
+            keyAlias 'mototax'
+            keyPassword System.getenv('MOTOTAX_KEY')
+        }
+    }
+    buildTypes { release { minifyEnabled false; signingConfig signingConfigs.mt } }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }

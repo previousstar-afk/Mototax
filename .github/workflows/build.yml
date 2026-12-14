@@ -1,6 +1,7 @@
 name: APK derle
 on:
   push:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: write
@@ -15,27 +16,41 @@ jobs:
         with: { gradle-version: '8.11.1' }
       - name: Yazı tiplerini indir
         run: |
-          mkdir -p app/src/main/assets/fonts
-          cd app/src/main/assets/fonts
+          mkdir -p app/src/main/res/font
+          cd app/src/main/res/font
           for f in barlow/Barlow-Medium barlow/Barlow-SemiBold barlow/Barlow-Bold barlowcondensed/BarlowCondensed-SemiBold barlowcondensed/BarlowCondensed-Bold; do
-            curl -sfL -o "$(basename $f).ttf" "https://github.com/google/fonts/raw/main/ofl/$f.ttf"
+            n=$(basename $f | tr 'A-Z-' 'a-z_')
+            curl -sfL -o "$n.ttf" "https://github.com/google/fonts/raw/main/ofl/$f.ttf"
           done
           ls -l
       - name: İmza anahtarını aç
         env:
           MOTOTAX_KEY: ${{ secrets.MOTOTAX_KEY }}
         run: |
-          if [ -z "$MOTOTAX_KEY" ]; then echo "::error::MOTOTAX_KEY gizli anahtarı depo ayarlarına eklenmemiş"; exit 1; fi
+          if [ -z "$MOTOTAX_KEY" ]; then echo "::error::MOTOTAX_KEY eksik"; exit 1; fi
           openssl enc -d -aes-256-cbc -pbkdf2 -in app/mototax.jks.enc -out app/mototax.jks -pass env:MOTOTAX_KEY
-      - env:
+      - name: Derle
+        shell: bash
+        env:
           MOTOTAX_KEY: ${{ secrets.MOTOTAX_KEY }}
-        run: gradle :app:assembleRelease --no-daemon
+        run: |
+          set -o pipefail
+          gradle :app:assembleRelease --no-daemon --console=plain 2>&1 | tee build.log
       - run: cp app/build/outputs/apk/release/app-release.apk mototax.apk
-      - uses: actions/upload-artifact@v4
-        with: { name: mototax-apk, path: mototax.apk }
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.${{ github.run_number }}
-          name: mototax ${{ github.run_number }}
+          tag_name: v2.0.${{ github.run_number }}
+          name: mototax 2.0 (${{ github.run_number }})
           files: mototax.apk
           make_latest: true
+      - name: Hata kaydını gönder
+        if: failure()
+        run: |
+          grep -E "^e: |error:|FAILURE|What went wrong" -A3 build.log | head -150 > build-errors.txt || true
+          git config user.email bot@mototax.local
+          git config user.name bot
+          git checkout --orphan build-log
+          git rm -rq --cached .
+          git add -f build.log build-errors.txt
+          git commit -qm "log ${{ github.run_number }}"
+          git push -f origin build-log

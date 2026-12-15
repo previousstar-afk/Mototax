@@ -22,7 +22,7 @@ adb shell am broadcast -a com.android.systemui.demo -e command notifications -e 
 adb shell wm size
 adb shell wm density
 start() { adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1; adb shell am force-stop com.mototax.app; sleep 1; adb shell am start -W -n com.mototax.app/.MainActivity "$@"; }
-shot() { start --ez demo true --ei tab $1 --es sheet "$2"; sleep 7; adb exec-out screencap -p > $OUT/$3.png; }
+shot() { if [ -n "$2" ]; then start --ez demo true --ei tab $1 --es sheet "$2"; else start --ez demo true --ei tab $1; fi; sleep 7; adb exec-out screencap -p > $OUT/$3.png; }
 shot 0 "" 1_bugun
 start --ez demo true --ei tab 1 --ez month true; sleep 7; adb exec-out screencap -p > $OUT/2_rapor.png
 shot 2 "" 3_motor

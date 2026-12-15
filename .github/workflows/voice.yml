@@ -1,0 +1,32 @@
+name: Anlatıcı sesi
+on:
+  push:
+    branches: [voice-run]
+permissions:
+  contents: write
+jobs:
+  voice:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Kadın anlatıcı (Emel)
+        run: |
+          python3 -m pip install --quiet edge-tts
+          mkdir -p voice
+          edge-tts --list-voices | grep -i "tr-TR" || true
+          while IFS='|' read -r id text; do
+            for r in "-4" "-10"; do
+              edge-tts --voice tr-TR-EmelNeural --rate="${r}%" --text "$text" --write-media "voice/emel${r}_$id.mp3" || echo "fail $id $r"
+            done
+          done < scripts/narration.txt
+          ls -la voice
+      - name: Gönder
+        if: always()
+        run: |
+          git config user.email bot@mototax.local
+          git config user.name bot
+          git checkout --orphan voice-out
+          git rm -rq --cached .
+          git add -f voice
+          git commit -qm "voice ${{ github.run_number }}"
+          git push -f origin voice-out

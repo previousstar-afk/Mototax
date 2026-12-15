@@ -5,7 +5,7 @@ mkdir -p $OUT
 adb wait-for-device
 adb shell 'while [ "$(getprop sys.boot_completed)" != "1" ]; do sleep 2; done'
 adb shell settings put global hide_error_dialogs 1
-adb shell pm disable-user --user 0 com.google.android.apps.nexuslauncher || true
+adb shell pm enable com.google.android.apps.nexuslauncher || true
 adb shell settings put global window_animation_scale 1
 adb shell settings put global transition_animation_scale 1
 adb shell settings put global animator_duration_scale 1
@@ -34,16 +34,5 @@ adb shell input swipe 540 1800 540 700 600; sleep 2
 adb exec-out screencap -p > $OUT/6_bugun_alt.png
 # splash
 start --ez demo true; sleep 0.6; adb exec-out screencap -p > $OUT/0_acilis.png
-# real screen recording of the guided tour
-adb shell am force-stop com.mototax.app; sleep 1
-(adb shell screenrecord --bit-rate 12000000 --time-limit 18 /sdcard/tour.mp4 &) ; sleep 1
-adb shell am start -n com.mototax.app/.MainActivity --ez demo true --ez tour true --ez month true
-sleep 19
-adb pull /sdcard/tour.mp4 $OUT/tour.mp4 || true
-# fallback: frame grabs of the tour
-adb shell am force-stop com.mototax.app; sleep 1
-adb shell am start -n com.mototax.app/.MainActivity --ez demo true --ez tour true --ez month true
-mkdir -p $OUT/tourframes
-for i in $(seq -w 0 20); do adb exec-out screencap -p > $OUT/tourframes/f$i.png; sleep 0.1; done
 ls -la $OUT
 exit 0

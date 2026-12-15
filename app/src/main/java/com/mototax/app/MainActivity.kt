@@ -31,6 +31,7 @@ class MainActivity : ComponentActivity() {
                 tab = intent.getIntExtra("tab", 0),
                 sheet = intent.getStringExtra("sheet")?.takeIf { it.isNotBlank() },
                 tour = intent.getBooleanExtra("tour", false),
+                month = intent.getBooleanExtra("month", false),
             )
         } else if (!store.hasData()) {
             migrateFromWebVersion()

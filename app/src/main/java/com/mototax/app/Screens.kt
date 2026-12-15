@@ -245,8 +245,8 @@ fun Tile(icon: String, label: String, modifier: Modifier, onClick: () -> Unit) {
 /* ================= REPORT ================= */
 
 @Composable
-fun ReportScreen(store: Store, openDay: (String) -> Unit) {
-    var mode by rememberSaveable { mutableIntStateOf(0) }
+fun ReportScreen(store: Store, startMonthly: Boolean = false, openDay: (String) -> Unit) {
+    var mode by rememberSaveable { mutableIntStateOf(if (startMonthly) 1 else 0) }
     var off by rememberSaveable { mutableIntStateOf(0) }
     val data = store.data
     val (s, e) = periodRange(mode, off)

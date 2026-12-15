@@ -91,7 +91,7 @@ val BarlowC = FontFamily(
 data class SheetReq(val mode: String, val item: String = "")
 
 /** Only used by debug builds to film the app with sample data. */
-data class DemoOpts(val tab: Int = 0, val sheet: String? = null, val tour: Boolean = false)
+data class DemoOpts(val tab: Int = 0, val sheet: String? = null, val tour: Boolean = false, val month: Boolean = false)
 
 /* ---------------- app shell ---------------- */
 
@@ -147,7 +147,7 @@ fun MainShell(store: Store, demo: DemoOpts = DemoOpts()) {
             ) { t ->
                 when (t) {
                     0 -> TodayScreen(store, cur, { cur = it }, { tab = it }, { sheet = it })
-                    1 -> ReportScreen(store) { k -> cur = k; tab = 0 }
+                    1 -> ReportScreen(store, demo.month) { k -> cur = k; tab = 0 }
                     2 -> MotorScreen(store) { sheet = it }
                     else -> SettingsScreen(store)
                 }

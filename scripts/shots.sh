@@ -1,0 +1,40 @@
+#!/bin/bash
+set -x
+OUT=media
+mkdir -p $OUT
+adb wait-for-device
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb shell settings put global sysui_demo_allowed 1
+adb shell am broadcast -a com.android.systemui.demo -e command enter
+adb shell am broadcast -a com.android.systemui.demo -e command clock -e hhmm 1430
+adb shell am broadcast -a com.android.systemui.demo -e command battery -e level 82 -e plugged false
+adb shell am broadcast -a com.android.systemui.demo -e command network -e mobile show -e level 4 -e datatype 4g -e wifi hide
+adb shell am broadcast -a com.android.systemui.demo -e command notifications -e visible false
+adb shell wm size
+adb shell wm density
+start() { adb shell am force-stop com.mototax.app; sleep 1; adb shell am start -W -n com.mototax.app/.MainActivity "$@"; }
+shot() { start --ez demo true --ei tab $1 --es sheet "$2"; sleep 7; adb exec-out screencap -p > $OUT/$3.png; }
+shot 0 "" 1_bugun
+shot 1 "" 2_rapor
+shot 2 "" 3_motor
+shot 3 "" 4_ayarlar
+shot 0 bahsis 5_bahsis
+# scroll today screen
+start --ez demo true --ei tab 0; sleep 7
+adb shell input swipe 540 1800 540 700 600; sleep 2
+adb exec-out screencap -p > $OUT/6_bugun_alt.png
+# splash
+start --ez demo true; sleep 0.6; adb exec-out screencap -p > $OUT/0_acilis.png
+# real screen recording of the guided tour
+adb shell am force-stop com.mototax.app; sleep 1
+(adb shell screenrecord --bit-rate 12000000 --time-limit 18 /sdcard/tour.mp4 &) ; sleep 1
+adb shell am start -n com.mototax.app/.MainActivity --ez demo true --ez tour true
+sleep 19
+adb pull /sdcard/tour.mp4 $OUT/tour.mp4 || true
+# fallback: frame grabs of the tour
+adb shell am force-stop com.mototax.app; sleep 1
+adb shell am start -n com.mototax.app/.MainActivity --ez demo true --ez tour true
+mkdir -p $OUT/tourframes
+for i in $(seq -w 0 75); do adb exec-out screencap -p > $OUT/tourframes/f$i.png; sleep 0.1; done
+ls -la $OUT
+exit 0

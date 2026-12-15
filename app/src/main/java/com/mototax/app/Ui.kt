@@ -90,15 +90,18 @@ val BarlowC = FontFamily(
 
 data class SheetReq(val mode: String, val item: String = "")
 
+/** Only used by debug builds to film the app with sample data. */
+data class DemoOpts(val tab: Int = 0, val sheet: String? = null, val tour: Boolean = false)
+
 /* ---------------- app shell ---------------- */
 
 @Composable
-fun MototaxApp(store: Store) {
+fun MototaxApp(store: Store, demo: DemoOpts = DemoOpts()) {
     ProvideTextStyle(TextStyle(fontFamily = Barlow, fontWeight = FontWeight.Medium, fontSize = 16.sp, color = C.Ink)) {
         var splash by remember { mutableStateOf(true) }
         LaunchedEffect(Unit) { delay(1400); splash = false }
         Box(Modifier.fillMaxSize().background(C.Graphite)) {
-            if (!store.data.s.setup) SetupScreen(store) else MainShell(store)
+            if (!store.data.s.setup) SetupScreen(store) else MainShell(store, demo)
             AnimatedVisibility(visible = splash, enter = EnterTransition.None, exit = fadeOut(tween(380))) { Splash() }
         }
     }
@@ -108,10 +111,22 @@ private val TAB_LABELS = listOf("Bugün", "Rapor", "Motor", "Ayarlar")
 private val TAB_ICONS = listOf("box", "bars", "bike", "sliders")
 
 @Composable
-fun MainShell(store: Store) {
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+fun MainShell(store: Store, demo: DemoOpts = DemoOpts()) {
+    var tab by rememberSaveable { mutableIntStateOf(demo.tab) }
     var cur by rememberSaveable { mutableStateOf(today()) }
-    var sheet by remember { mutableStateOf<SheetReq?>(null) }
+    var sheet by remember { mutableStateOf(demo.sheet?.let { SheetReq(it) }) }
+    if (demo.tour) {
+        LaunchedEffect(Unit) {
+            delay(2600)
+            repeat(3) {
+                store.update { a -> a.withDay(today()) { d -> d.copy(p = d.p + 1) } }
+                delay(750)
+            }
+            delay(1400); tab = 1
+            delay(3600); tab = 2
+            delay(4200); tab = 0
+        }
+    }
     val focus = LocalFocusManager.current
     BackHandler(enabled = tab != 0) { tab = 0 }
     val imeOn = WindowInsets.ime.getBottom(LocalDensity.current) > 0

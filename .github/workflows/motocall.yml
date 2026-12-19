@@ -1,0 +1,70 @@
+name: MotoCall APK
+on:
+  push:
+    branches: [motocall]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: motocall
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - name: Android ve iPhone dosyalarini olustur
+        run: |
+          flutter --version | tee build.log
+          flutter create --org com.motocall --project-name motocall --platforms=android,ios . 2>&1 | tee -a build.log
+          sed -i 's/android:label="[^"]*"/android:label="MotoCall"/' android/app/src/main/AndroidManifest.xml
+      - name: Paketler ve simge
+        run: |
+          flutter pub get 2>&1 | tee -a build.log
+          dart run flutter_launcher_icons 2>&1 | tee -a build.log
+      - name: Kod kontrolu
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings 2>&1 | tee analyze.log || true
+      - name: APK derle
+        run: flutter build apk --release 2>&1 | tee -a build.log
+      - run: cp build/app/outputs/flutter-apk/app-release.apk MotoCall.apk
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: motocall-0.1.${{ github.run_number }}
+          name: MotoCall 0.1 (${{ github.run_number }})
+          files: MotoCall.apk
+          prerelease: true
+          make_latest: false
+          target_commitish: ${{ github.sha }}
+      - name: APK'yi ayri dala koy
+        run: |
+          mkdir -p /tmp/out && cp MotoCall.apk analyze.log /tmp/out/
+          git config user.email bot@motocall.local
+          git config user.name bot
+          git checkout -q --orphan motocall-apk
+          git rm -rq --cached .
+          cp /tmp/out/* .
+          git add -f MotoCall.apk analyze.log
+          git commit -qm "MotoCall APK ${{ github.run_number }}"
+          git push -qf origin motocall-apk
+      - name: Hata kaydini gonder
+        if: failure()
+        run: |
+          mkdir -p /tmp/log
+          cp build.log analyze.log /tmp/log/ 2>/dev/null || true
+          grep -E "error|Error|FAILURE|What went wrong|Exception" -A4 /tmp/log/*.log | head -300 > /tmp/log/hatalar.txt || true
+          git config user.email bot@motocall.local
+          git config user.name bot
+          git checkout -q --orphan motocall-log
+          git rm -rq --cached .
+          cp /tmp/log/* .
+          git add -f *.log hatalar.txt
+          git commit -qm "MotoCall log ${{ github.run_number }}"
+          git push -qf origin motocall-log

@@ -1,9 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../demo.dart';
-import '../screens/alerts.dart';
-import '../state.dart';
+import '../core/convoy.dart';
 import '../theme.dart';
 
 /// Sürüş ekranlarının altındaki büyük butonlar: SUSTUR · MOLA · ACİL.
@@ -15,9 +13,9 @@ class RideActions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: AppState.i,
+      listenable: Convoy.i,
       builder: (context, _) {
-        final muted = AppState.i.muted;
+        final muted = Convoy.i.muted;
         return Row(
           children: [
             Expanded(
@@ -28,7 +26,7 @@ class RideActions extends StatelessWidget {
                 bg: muted ? MC.yellow : MC.white,
                 fg: MC.asphalt,
                 height: height,
-                onTap: AppState.i.toggleMute,
+                onTap: Convoy.i.toggleMute,
               ),
             ),
             const SizedBox(width: 10),
@@ -40,7 +38,7 @@ class RideActions extends StatelessWidget {
                 bg: MC.card,
                 fg: MC.yellow,
                 height: height,
-                onTap: () => showBreakAlert(context, Demo.me.name),
+                onTap: () => Convoy.i.sendAlert('mola'),
               ),
             ),
             const SizedBox(width: 10),
@@ -48,7 +46,7 @@ class RideActions extends StatelessWidget {
               flex: 10,
               child: HoldToTrigger(
                 height: height,
-                onTriggered: () => showEmergency(context, Demo.me.name),
+                onTriggered: () => Convoy.i.sendAlert('acil'),
               ),
             ),
           ],
@@ -194,33 +192,46 @@ class _HoldToTriggerState extends State<HoldToTrigger> with SingleTickerProvider
 
 /// Acil durum ekranı kapandıktan sonra sürüş ekranlarının üstünde kalan kırmızı şerit.
 class EmergencyBanner extends StatelessWidget {
-  const EmergencyBanner({super.key});
+  const EmergencyBanner({super.key, this.onOpen});
+
+  final void Function(ConvoyAlert alert)? onOpen;
 
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: AppState.i,
+      listenable: Convoy.i,
       builder: (context, _) {
-        final who = AppState.i.emergencyFrom;
-        if (who == null) return const SizedBox.shrink();
+        final a = Convoy.i.emergency;
+        if (a == null) return const SizedBox.shrink();
         return Container(
           margin: const EdgeInsets.only(bottom: 12),
-          padding: const EdgeInsets.fromLTRB(16, 6, 6, 6),
           decoration: BoxDecoration(color: MC.red, borderRadius: BorderRadius.circular(16)),
           child: Row(
             children: [
-              const Icon(Icons.warning_amber_rounded, color: Colors.white, size: 22),
-              const SizedBox(width: 10),
               Expanded(
-                child: Text(
-                  'ACİL · $who yardım istiyor',
-                  style: MC.display(18, color: Colors.white),
-                  overflow: TextOverflow.ellipsis,
+                child: InkWell(
+                  onTap: onOpen == null ? null : () => onOpen!(a),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.warning_amber_rounded, color: Colors.white, size: 22),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            'ACİL · ${a.name} yardım istiyor',
+                            style: MC.display(18, color: Colors.white),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
               IconButton(
                 tooltip: 'Şeridi kapat',
-                onPressed: () => AppState.i.setEmergency(null),
+                onPressed: Convoy.i.clearEmergencyBanner,
                 icon: const Icon(Icons.close_rounded, color: Colors.white),
               ),
             ],

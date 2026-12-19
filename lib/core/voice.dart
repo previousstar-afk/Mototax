@@ -1,0 +1,242 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter_webrtc/flutter_webrtc.dart';
+
+/// Konvoydaki telefonlar arasında sesli konuşma.
+///
+/// Her telefon diğer her telefona doğrudan (eşler arası, WebRTC) bağlanır.
+/// Bağlantı kurulumu için gereken mesajlar konvoy kanalından gider.
+/// Ses, Android'de bağlı Bluetooth kulaklığa/intercoma kendiliğinden yönlenir.
+class VoiceMesh {
+  VoiceMesh({required this.myId, required this.signal});
+
+  final String myId;
+
+  /// Bir eşe bağlantı mesajı gönderir: (karşı kimlik, içerik).
+  final Future<void> Function(String to, Map<String, dynamic> data) signal;
+
+  MediaStream? _local;
+  final Map<String, _Peer> _peers = {};
+  Timer? _statsTimer;
+  bool _muted = false;
+  bool _disposed = false;
+
+  /// Kim konuşuyor (kimlik → ses düzeyi 0..1). Arayüz bunu dinler.
+  final ValueNotifier<Map<String, double>> levels = ValueNotifier(const {});
+
+  /// Bağlı eşler (kimlik → bağlantı durumu metni).
+  final ValueNotifier<Map<String, String>> states = ValueNotifier(const {});
+
+  static const _config = {
+    'iceServers': [
+      {'urls': 'stun:stun.l.google.com:19302'},
+      {'urls': 'stun:stun1.l.google.com:19302'},
+      {'urls': 'stun:stun.cloudflare.com:3478'},
+    ],
+    'sdpSemantics': 'unified-plan',
+  };
+
+  Future<void> start() async {
+    _local = await navigator.mediaDevices.getUserMedia({
+      'audio': {
+        'echoCancellation': true,
+        'noiseSuppression': true,
+        'autoGainControl': true,
+      },
+      'video': false,
+    });
+    _applyMute();
+    _statsTimer = Timer.periodic(const Duration(milliseconds: 400), (_) => _pollLevels());
+  }
+
+  bool get muted => _muted;
+
+  set muted(bool v) {
+    _muted = v;
+    _applyMute();
+  }
+
+  void _applyMute() {
+    for (final t in _local?.getAudioTracks() ?? const <MediaStreamTrack>[]) {
+      t.enabled = !_muted;
+    }
+  }
+
+  Future<void> setSpeaker(bool on) async {
+    try {
+      await Helper.setSpeakerphoneOn(on);
+    } catch (_) {}
+  }
+
+  /// Konvoyda olan üyeler değiştiğinde çağrılır. Eksik bağlantıları kurar,
+  /// ayrılanlarınkini kapatır. Çakışma olmasın diye kimliği küçük olan arar.
+  Future<void> syncMembers(Iterable<String> ids) async {
+    if (_disposed || _local == null) return;
+    final wanted = ids.where((id) => id != myId).toSet();
+    for (final id in _peers.keys.toList()) {
+      if (!wanted.contains(id)) await _close(id);
+    }
+    for (final id in wanted) {
+      final p = _peers[id];
+      final age = p == null ? 0 : DateTime.now().difference(p.created).inSeconds;
+      final broken = p != null &&
+          (p.state == RTCPeerConnectionState.RTCPeerConnectionStateFailed ||
+              p.state == RTCPeerConnectionState.RTCPeerConnectionStateClosed);
+      final stuck = p != null &&
+          p.state != RTCPeerConnectionState.RTCPeerConnectionStateConnected &&
+          age > 20;
+      // Yalnızca arayan taraf yeniden dener; karşı taraf yeni teklif gelince eskisini kapatır.
+      final stale = myId.compareTo(id) < 0 && ((broken && age > 8) || stuck);
+      if (stale) await _close(id);
+      if (!_peers.containsKey(id) && myId.compareTo(id) < 0) {
+        await _call(id);
+      }
+    }
+  }
+
+  Future<_Peer> _create(String id) async {
+    final pc = await createPeerConnection(_config);
+    final peer = _Peer(pc);
+    _peers[id] = peer;
+    for (final t in _local!.getAudioTracks()) {
+      await pc.addTrack(t, _local!);
+    }
+    pc.onIceCandidate = (c) {
+      if (c.candidate == null) return;
+      signal(id, {'k': 'ice', 'c': c.candidate, 'm': c.sdpMid, 'i': c.sdpMLineIndex});
+    };
+    pc.onConnectionState = (s) {
+      peer.state = s;
+      _publishStates();
+    };
+    _publishStates();
+    return peer;
+  }
+
+  Future<void> _call(String id) async {
+    final peer = await _create(id);
+    final offer = await peer.pc.createOffer({'offerToReceiveAudio': true});
+    await peer.pc.setLocalDescription(offer);
+    await signal(id, {'k': 'offer', 'sdp': offer.sdp, 't': offer.type});
+  }
+
+  /// Konvoy kanalından bu telefona gelen bağlantı mesajı.
+  Future<void> onSignal(String from, Map<String, dynamic> data) async {
+    if (_disposed || _local == null || from == myId) return;
+    final kind = data['k'];
+    try {
+      if (kind == 'offer') {
+        if (_peers.containsKey(from)) await _close(from);
+        final peer = await _create(from);
+        await peer.pc.setRemoteDescription(
+            RTCSessionDescription(data['sdp'] as String?, data['t'] as String?));
+        peer.remoteSet = true;
+        await peer.flushCandidates();
+        final answer = await peer.pc.createAnswer({'offerToReceiveAudio': true});
+        await peer.pc.setLocalDescription(answer);
+        await signal(from, {'k': 'answer', 'sdp': answer.sdp, 't': answer.type});
+      } else if (kind == 'answer') {
+        final peer = _peers[from];
+        if (peer == null || peer.remoteSet) return;
+        await peer.pc.setRemoteDescription(
+            RTCSessionDescription(data['sdp'] as String?, data['t'] as String?));
+        peer.remoteSet = true;
+        await peer.flushCandidates();
+      } else if (kind == 'ice') {
+        final peer = _peers[from];
+        if (peer == null) return;
+        final cand = RTCIceCandidate(
+          data['c'] as String?,
+          data['m'] as String?,
+          (data['i'] as num?)?.toInt(),
+        );
+        if (peer.remoteSet) {
+          await peer.pc.addCandidate(cand);
+        } else {
+          peer.pending.add(cand);
+        }
+      }
+    } catch (e) {
+      debugPrint('ses bağlantısı hatası ($from): $e');
+    }
+  }
+
+  Future<void> _pollLevels() async {
+    if (_disposed) return;
+    final out = <String, double>{};
+    for (final entry in _peers.entries.toList()) {
+      try {
+        final reports = await entry.value.pc.getStats();
+        double level = 0;
+        for (final r in reports) {
+          final v = r.values;
+          final isAudioIn = (r.type == 'inbound-rtp' && (v['kind'] == 'audio' || v['mediaType'] == 'audio')) ||
+              (r.type == 'track' && v['remoteSource'] == true && v['kind'] == 'audio');
+          if (!isAudioIn) continue;
+          final a = v['audioLevel'];
+          if (a is num && a.toDouble() > level) level = a.toDouble();
+        }
+        out[entry.key] = level;
+      } catch (_) {}
+    }
+    levels.value = out;
+  }
+
+  void _publishStates() {
+    states.value = {
+      for (final e in _peers.entries) e.key: _stateText(e.value.state),
+    };
+  }
+
+  static String _stateText(RTCPeerConnectionState? s) {
+    switch (s) {
+      case RTCPeerConnectionState.RTCPeerConnectionStateConnected:
+        return 'bağlı';
+      case RTCPeerConnectionState.RTCPeerConnectionStateFailed:
+        return 'bağlanamadı';
+      case RTCPeerConnectionState.RTCPeerConnectionStateDisconnected:
+        return 'koptu';
+      default:
+        return 'bağlanıyor';
+    }
+  }
+
+  Future<void> _close(String id) async {
+    final p = _peers.remove(id);
+    try {
+      await p?.pc.close();
+    } catch (_) {}
+    _publishStates();
+  }
+
+  Future<void> dispose() async {
+    _disposed = true;
+    _statsTimer?.cancel();
+    for (final id in _peers.keys.toList()) {
+      await _close(id);
+    }
+    for (final t in _local?.getTracks() ?? const <MediaStreamTrack>[]) {
+      await t.stop();
+    }
+    await _local?.dispose();
+    _local = null;
+  }
+}
+
+class _Peer {
+  _Peer(this.pc);
+
+  final RTCPeerConnection pc;
+  final DateTime created = DateTime.now();
+  RTCPeerConnectionState? state;
+  bool remoteSet = false;
+  final List<RTCIceCandidate> pending = [];
+
+  Future<void> flushCandidates() async {
+    for (final c in pending) {
+      await pc.addCandidate(c);
+    }
+    pending.clear();
+  }
+}

@@ -1,18 +1,15 @@
-import 'dart:async';
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 
-import '../demo.dart';
-import '../state.dart';
+import '../core/convoy.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/members.dart';
 import '../widgets/ride_actions.dart';
 import 'music_screen.dart';
 import 'navigation_screen.dart';
 import 'route_plan_screen.dart';
 
-/// 4 · Yolda — konvoy sırası ve kimin konuştuğu.
+/// Yolda: konvoy sırası, kim konuşuyor, sustur / mola / acil.
 class RideScreen extends StatefulWidget {
   const RideScreen({super.key});
 
@@ -21,117 +18,183 @@ class RideScreen extends StatefulWidget {
 }
 
 class _RideScreenState extends State<RideScreen> {
-  Timer? _clock;
+  bool _left = false;
 
   @override
   void initState() {
     super.initState();
-    AppState.i.startRide();
-    _clock = Timer.periodic(const Duration(seconds: 20), (_) {
-      if (mounted) setState(() {});
-    });
+    Convoy.i.addListener(_watch);
   }
 
   @override
   void dispose() {
-    _clock?.cancel();
+    Convoy.i.removeListener(_watch);
     super.dispose();
   }
 
-  String _elapsed() {
-    final start = AppState.i.rideStart ?? DateTime.now();
-    final d = DateTime.now().difference(start);
-    final h = d.inHours;
-    final m = d.inMinutes % 60;
-    return h > 0 ? '$h sa $m dk' : '$m dk';
+  void _watch() {
+    if (!mounted || _left || Convoy.i.active) return;
+    _left = true;
+    Navigator.of(context).popUntil((r) => r.isFirst);
   }
 
   Future<void> _leave() async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: MC.card,
-        title: Text('KONVOYDAN AYRIL?', style: MC.display(24)),
-        content: Text('Konuşma ve ortak rota bu telefonda kapanacak.', style: MC.body(15)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: Text('KAL', style: MC.display(18, color: MC.grey)),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: Text('AYRIL', style: MC.display(18, color: MC.red)),
-          ),
-        ],
-      ),
+    final ok = await confirm(
+      context,
+      title: 'KONVOYDAN AYRIL?',
+      message: 'Konuşma, müzik ve ortak rota bu telefonda kapanacak.',
+      yes: 'AYRIL',
+      no: 'KAL',
     );
-    if (ok != true || !mounted) return;
-    AppState.i.endRide();
-    Navigator.of(context).popUntil((route) => route.isFirst);
+    if (ok) await Convoy.i.leave();
   }
 
   void _openMap() {
-    final page = AppState.i.routeShared ? const NavigationScreen() : const RoutePlanScreen();
+    final c = Convoy.i;
+    final page = c.stops.length >= 2 || !c.amLeader
+        ? const NavigationScreen()
+        : const RoutePlanScreen();
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: MC.night,
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const EmergencyBanner(),
-              Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) Navigator.of(context).popUntil((r) => r.isFirst);
+      },
+      child: Scaffold(
+        backgroundColor: MC.night,
+        body: SafeArea(
+          child: ListenableBuilder(
+            listenable: Convoy.i,
+            builder: (context, _) {
+              final c = Convoy.i;
+              final members = c.ordered;
+              return Padding(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    EmergencyBanner(
+                      onOpen: (a) => Navigator.of(context).push(MaterialPageRoute(
+                          builder: (_) => NavigationScreen(focus: a.pos, focusName: a.name))),
+                    ),
+                    Row(
                       children: [
-                        Text(Demo.convoyName, style: MC.display(26)),
-                        Text('3 sürücü · ${_elapsed()}', style: MC.body(13, color: MC.grey)),
+                        RoundIcon(
+                          icon: Icons.home_rounded,
+                          label: 'Ana ekran',
+                          onTap: () => Navigator.of(context).popUntil((r) => r.isFirst),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(trUpper(c.name),
+                                  style: MC.display(24), overflow: TextOverflow.ellipsis),
+                              Text('${members.length} sürücü · ${c.connection}',
+                                  style: MC.body(13, color: MC.grey)),
+                            ],
+                          ),
+                        ),
+                        StatusPill(
+                          text: c.connection == 'bağlı' ? 'CANLI' : 'BAĞLANIYOR',
+                          color: c.connection == 'bağlı' ? MC.green : MC.orange,
+                          bg: c.connection == 'bağlı' ? MC.greenBg : const Color(0xFF2E2414),
+                        ),
+                        const SizedBox(width: 8),
+                        RoundIcon(
+                          icon: Icons.logout_rounded,
+                          label: 'Konvoydan ayrıl',
+                          bg: Colors.transparent,
+                          fg: const Color(0xFFFF8A80),
+                          radius: 14,
+                          borderColor: MC.red,
+                          onTap: _leave,
+                        ),
                       ],
                     ),
-                  ),
-                  const StatusPill(text: 'CANLI', color: MC.green, bg: MC.greenBg),
-                  const SizedBox(width: 8),
-                  RoundIcon(
-                    icon: Icons.logout_rounded,
-                    label: 'Konvoydan ayrıl',
-                    bg: Colors.transparent,
-                    fg: const Color(0xFFFF8A80),
-                    radius: 14,
-                    borderColor: MC.red,
-                    onTap: _leave,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              Row(
-                children: [
-                  Expanded(
-                    child: _Chip(
-                      icon: Icons.music_note_rounded,
-                      text: 'Ortak müzik',
-                      onTap: () => Navigator.of(context)
-                          .push(MaterialPageRoute(builder: (_) => const MusicScreen())),
+                    const SizedBox(height: 12),
+                    if (c.voiceError != null) ...[
+                      WarningBox(text: c.voiceError!),
+                      const SizedBox(height: 8),
+                    ],
+                    if (c.locationError != null) ...[
+                      WarningBox(text: c.locationError!),
+                      const SizedBox(height: 8),
+                    ],
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _Chip(
+                            icon: Icons.music_note_rounded,
+                            text: c.musicOn ? (c.musicJoined ? 'Müzik açık' : 'Müzik var') : 'Müzik',
+                            active: c.musicOn && c.musicJoined,
+                            onTap: () => Navigator.of(context)
+                                .push(MaterialPageRoute(builder: (_) => const MusicScreen())),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _Chip(
+                            icon: Icons.map_rounded,
+                            text: c.stops.length >= 2 ? 'Navigasyon' : 'Harita',
+                            active: c.stops.length >= 2,
+                            onTap: _openMap,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        _Chip(
+                          icon: c.speaker ? Icons.volume_up_rounded : Icons.headphones_rounded,
+                          text: c.speaker ? 'Hoparlör' : 'Kask',
+                          active: false,
+                          onTap: c.toggleSpeaker,
+                        ),
+                      ],
                     ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: _Chip(icon: Icons.map_rounded, text: 'Harita', onTap: _openMap),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              const Expanded(child: _RoadPanel()),
-              const SizedBox(height: 20),
-              const RideActions(),
-            ],
+                    const SizedBox(height: 12),
+                    Expanded(
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(28),
+                        child: Stack(
+                          children: [
+                            const Positioned.fill(child: ColoredBox(color: MC.road)),
+                            const Positioned(
+                              top: 0,
+                              bottom: 0,
+                              left: 14,
+                              width: 4,
+                              child: ColoredBox(color: Color(0x80F2F0EA)),
+                            ),
+                            const Positioned(
+                              top: 0,
+                              bottom: 0,
+                              right: 14,
+                              width: 4,
+                              child: ColoredBox(color: Color(0x80F2F0EA)),
+                            ),
+                            const Positioned.fill(
+                              child: Center(child: DashedLane(dash: 40, gap: 32)),
+                            ),
+                            ListView.separated(
+                              padding: const EdgeInsets.fromLTRB(28, 20, 28, 20),
+                              itemCount: members.length,
+                              separatorBuilder: (_, __) => const SizedBox(height: 14),
+                              itemBuilder: (_, i) => MemberRow(member: members[i], compact: true),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    const RideActions(),
+                  ],
+                ),
+              );
+            },
           ),
         ),
       ),
@@ -140,170 +203,43 @@ class _RideScreenState extends State<RideScreen> {
 }
 
 class _Chip extends StatelessWidget {
-  const _Chip({required this.icon, required this.text, required this.onTap});
+  const _Chip({required this.icon, required this.text, required this.onTap, this.active = false});
 
   final IconData icon;
   final String text;
   final VoidCallback onTap;
+  final bool active;
 
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: MC.card,
+      color: active ? MC.yellow : MC.card,
       borderRadius: BorderRadius.circular(16),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         child: SizedBox(
           height: 48,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon, color: MC.yellow, size: 20),
-              const SizedBox(width: 8),
-              Text(text, style: MC.body(15, weight: FontWeight.w600)),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Yolun üstünde konvoy sırası.
-class _RoadPanel extends StatelessWidget {
-  const _RoadPanel();
-
-  @override
-  Widget build(BuildContext context) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(28),
-      child: Stack(
-        children: const [
-          Positioned.fill(child: ColoredBox(color: MC.road)),
-          Positioned(top: 0, bottom: 0, left: 18, width: 4, child: ColoredBox(color: Color(0x80F2F0EA))),
-          Positioned(top: 0, bottom: 0, right: 18, width: 4, child: ColoredBox(color: Color(0x80F2F0EA))),
-          Positioned.fill(child: Center(child: DashedLane(dash: 40, gap: 32))),
-          Align(
-            alignment: Alignment(0, -0.82),
-            child: _RiderTag(rider: Demo.ahmet, note: 'lider · sen'),
-          ),
-          Align(
-            alignment: Alignment(0, -0.05),
-            child: _SpeakingTag(rider: Demo.filiz),
-          ),
-          Align(
-            alignment: Alignment(0, 0.82),
-            child: _RiderTag(rider: Demo.mert, note: '340 m geride'),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _RiderTag extends StatelessWidget {
-  const _RiderTag({required this.rider, required this.note});
-
-  final Rider rider;
-  final String note;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(6, 6, 16, 6),
-      decoration: BoxDecoration(color: MC.night, borderRadius: BorderRadius.circular(30)),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Avatar(rider.letter, size: 44, bg: rider.bg, fg: rider.fg),
-          const SizedBox(width: 10),
-          Text(rider.name, style: MC.body(16, weight: FontWeight.w600)),
-          Text(' · $note', style: MC.body(13, color: MC.grey)),
-        ],
-      ),
-    );
-  }
-}
-
-/// Konuşan kişi: sarı etiket ve oynayan ses dalgası.
-class _SpeakingTag extends StatefulWidget {
-  const _SpeakingTag({required this.rider});
-
-  final Rider rider;
-
-  @override
-  State<_SpeakingTag> createState() => _SpeakingTagState();
-}
-
-class _SpeakingTagState extends State<_SpeakingTag> with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 900),
-  );
-
-  @override
-  void initState() {
-    super.initState();
-    _c.repeat();
-  }
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final reduceMotion = MediaQuery.of(context).disableAnimations;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(8, 8, 20, 8),
-      decoration: BoxDecoration(
-        color: MC.yellow,
-        borderRadius: BorderRadius.circular(34),
-        boxShadow: [BoxShadow(color: MC.yellow.withValues(alpha: 0.22), spreadRadius: 8)],
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Avatar(widget.rider.letter, size: 52, bg: MC.asphalt, fg: MC.yellow),
-          const SizedBox(width: 12),
-          Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(widget.rider.name,
-                  style: MC.body(18, color: MC.asphalt, weight: FontWeight.w600)),
-              Text('konuşuyor', style: MC.body(13, color: MC.asphalt, weight: FontWeight.w500)),
-            ],
-          ),
-          const SizedBox(width: 12),
-          SizedBox(
-            height: 28,
-            child: AnimatedBuilder(
-              animation: _c,
-              builder: (context, _) => Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: List.generate(5, (i) {
-                  final base = [10.0, 22.0, 14.0, 26.0, 12.0][i];
-                  final wave = reduceMotion
-                      ? 1.0
-                      : 0.55 + 0.45 * math.sin((_c.value * 2 * math.pi) + i * 1.3).abs();
-                  return Container(
-                    width: 4,
-                    height: base * wave,
-                    margin: const EdgeInsets.symmetric(horizontal: 1.5),
-                    decoration: BoxDecoration(
-                      color: MC.asphalt,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  );
-                }),
-              ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, color: active ? MC.asphalt : MC.yellow, size: 20),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    text,
+                    overflow: TextOverflow.ellipsis,
+                    style: MC.body(14,
+                        weight: FontWeight.w600, color: active ? MC.asphalt : MC.white),
+                  ),
+                ),
+              ],
             ),
           ),
-        ],
+        ),
       ),
     );
   }

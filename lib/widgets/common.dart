@@ -418,3 +418,65 @@ class _TextPromptState extends State<_TextPrompt> {
     );
   }
 }
+
+/// Evet/hayır sorusu.
+Future<bool> confirm(
+  BuildContext context, {
+  required String title,
+  required String message,
+  required String yes,
+  String no = 'VAZGEÇ',
+}) async {
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      backgroundColor: MC.card,
+      title: Text(title, style: MC.display(24)),
+      content: Text(message, style: MC.body(15)),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          child: Text(no, style: MC.display(18, color: MC.grey)),
+        ),
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(true),
+          child: Text(yes, style: MC.display(18, color: MC.red)),
+        ),
+      ],
+    ),
+  );
+  return ok == true;
+}
+
+/// Turuncu uyarı kutusu (izin verilmedi, bağlantı yok gibi).
+class WarningBox extends StatelessWidget {
+  const WarningBox({super.key, required this.text, this.action, this.onAction});
+
+  final String text;
+  final String? action;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+      decoration: BoxDecoration(
+        color: const Color(0xFF2E2414),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: MC.orange.withValues(alpha: 0.5)),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.info_outline_rounded, color: MC.orange, size: 20),
+          const SizedBox(width: 10),
+          Expanded(child: Text(text, style: MC.body(13, color: MC.white))),
+          if (action != null)
+            TextButton(
+              onPressed: onAction,
+              child: Text(action!, style: MC.display(15, color: MC.orange)),
+            ),
+        ],
+      ),
+    );
+  }
+}

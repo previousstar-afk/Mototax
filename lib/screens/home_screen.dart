@@ -144,6 +144,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           label: 'KONVOYA KATIL',
                           outline: true,
                           fg: MC.white,
+                          fill: MC.asphalt,
                           trailing: Text('kod ile', style: MC.body(14, color: MC.grey)),
                           onTap: _busy ? null : _join,
                         ),

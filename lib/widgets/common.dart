@@ -45,8 +45,11 @@ class BigButton extends StatelessWidget {
     this.trailing,
     this.outline = false,
     this.center = false,
+    this.fill = Colors.transparent,
   });
 
+  /// Çerçeveli butonun iç rengi (arkası görünmesin diye).
+  final Color fill;
   final String label;
   final VoidCallback? onTap;
   final Color bg;
@@ -60,7 +63,7 @@ class BigButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: outline ? Colors.transparent : bg,
+      color: outline ? fill : bg,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(20),
         side: outline ? BorderSide(color: fg, width: 2) : BorderSide.none,

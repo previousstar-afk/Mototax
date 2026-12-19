@@ -314,6 +314,7 @@ class _NavigationScreenState extends State<NavigationScreen> {
                 right: 0,
                 bottom: 0,
                 child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     Padding(

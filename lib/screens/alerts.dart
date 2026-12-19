@@ -294,7 +294,7 @@ class _EmergencyScreenState extends State<EmergencyScreen> with SingleTickerProv
               const Spacer(),
               const SizedBox(height: 16),
               BigButton(
-                label: a.phone.isEmpty ? 'NUMARASI YOK' : '${trUpper(a.name)} ARA',
+                label: a.phone.isEmpty ? 'NUMARASI YOK' : 'ARA · ${trUpper(a.name)}',
                 bg: Colors.white,
                 fg: MC.red,
                 height: 72,

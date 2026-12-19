@@ -93,6 +93,14 @@ void _setupConvoy({bool started = true}) {
   ];
   c.route = _route;
   c.routeVersion = 1;
+  final r = _route;
+  if (r != null && r.points.length > 200) {
+    // Konumları gerçek rotanın üzerine koy: ben önde, Filiz ve Mert arkada.
+    c.myPos = r.points[160];
+    c.members[Profile.me.id]!.pos = r.points[160];
+    c.members['filiz']!.pos = r.points[120];
+    c.members['mert']!.pos = r.points[60];
+  }
   c.station = Station(name: 'Power POP', url: 'https://example.com/x', tags: 'pop, hits');
   c.musicOn = true;
 }

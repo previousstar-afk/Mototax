@@ -33,7 +33,8 @@ class ConvoyBus {
       _client.connectionStatus?.state == MqttConnectionState.connected;
 
   /// Konvoy kanalına bağlanır.
-  static Future<ConvoyBus> connect({required String code, required String myId}) async {
+  static Future<ConvoyBus> connect(
+      {required String code, required String myId, bool webSocketOnly = false}) async {
     final digest = await Sha256().hash(utf8.encode('motocall-v1|$code'));
     final hex = digest.bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
     final base = 'motocall/v1/${hex.substring(0, 20)}';
@@ -41,31 +42,49 @@ class ConvoyBus {
     final key = SecretKey(keyHash.bytes);
 
     final clientId = 'mc_${myId}_${DateTime.now().millisecondsSinceEpoch % 100000}';
-    final client = MqttServerClient.withPort(host, clientId, port)
-      ..secure = true
-      ..keepAlivePeriod = 20
-      ..autoReconnect = true
-      ..resubscribeOnAutoReconnect = true
-      ..connectTimeoutPeriod = 8000
-      ..logging(on: false);
-    client.setProtocolV311();
-    client.connectionMessage = MqttConnectMessage()
-        .withClientIdentifier(clientId)
-        .startClean()
-        .withWillTopic('$base/m/$myId')
-        .withWillMessage('bye')
-        .withWillRetain()
-        .withWillQos(MqttQos.atLeastOnce);
-
-    await client.connect();
-    if (client.connectionStatus?.state != MqttConnectionState.connected) {
-      client.disconnect();
-      throw Exception('Sunucuya bağlanılamadı');
+    // Önce şifreli TCP (8883); bazı ağlar bu portu kapatıyor, o zaman şifreli WebSocket (8084).
+    MqttServerClient? client;
+    Object? lastError;
+    for (final ws in webSocketOnly ? [true] : [false, true]) {
+      final c = ws
+          ? (MqttServerClient.withPort('wss://$host/mqtt', clientId, 8084)
+            ..useWebSocket = true
+            ..secure = false
+            ..websocketProtocols = MqttClientConstants.protocolsSingleDefault)
+          : (MqttServerClient.withPort(host, clientId, port)..secure = true);
+      c
+        ..keepAlivePeriod = 20
+        ..autoReconnect = true
+        ..resubscribeOnAutoReconnect = true
+        ..connectTimeoutPeriod = 8000
+        ..logging(on: false);
+      c.setProtocolV311();
+      c.connectionMessage = MqttConnectMessage()
+          .withClientIdentifier(clientId)
+          .startClean()
+          .withWillTopic('$base/m/$myId')
+          .withWillMessage('bye')
+          .withWillRetain()
+          .withWillQos(MqttQos.atLeastOnce);
+      try {
+        await c.connect();
+        if (c.connectionStatus?.state == MqttConnectionState.connected) {
+          client = c;
+          break;
+        }
+        c.disconnect();
+      } catch (e) {
+        lastError = e;
+        try {
+          c.disconnect();
+        } catch (_) {}
+      }
     }
+    if (client == null) throw Exception('Sunucuya bağlanılamadı: $lastError');
 
     final bus = ConvoyBus._(code, key, base, client, myId);
     bus._listen();
-    for (final t in ['m/+', 'meta', 'route', 'music', 'alert', 'loc/+', 'sig/$myId']) {
+    for (final t in ['m/+', 'meta', 'route', 'music', 'alert', 'hello', 'loc/+', 'sig/$myId']) {
       client.subscribe('$base/$t', MqttQos.atLeastOnce);
     }
     return bus;
@@ -140,7 +159,7 @@ class ConvoyBus {
 class BusMessage {
   BusMessage(this.topic, this.data);
 
-  /// "m/<id>", "meta", "route", "music", "alert", "loc/<id>", "sig/<id>"
+  /// "m/<id>", "meta", "route", "music", "alert", "hello", "loc/<id>", "sig/<id>"
   final String topic;
 
   /// Çözülmüş içerik; üye ayrıldıysa ya da saklanan mesaj silindiyse null.

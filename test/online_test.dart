@@ -1,5 +1,6 @@
 // İnternet gerektiren testler: gerçek servislerle konuşur (GitHub'da çalışır).
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -85,5 +86,77 @@ void main() {
     await a.close();
     await b.close();
     await other.close();
+  });
+
+  test('konvoy bulma: sunucu saklı bilgiyi tutuyor mu + "buradayım" cevabı', () async {
+    const code = 'HLQ7W2';
+    final leader = await ConvoyBus.connect(code: code, myId: 'lead1');
+    // Lider "buradayım" diyen olursa konvoy bilgisini gönderir.
+    final lsub = leader.messages.listen((m) {
+      if (m.kind == 'hello') leader.publish('meta', {'n': 'Test', 'l': 'lead1'}, retain: true);
+    });
+    await leader.publish('meta', {'n': 'Test', 'l': 'lead1'}, retain: true);
+    await Future.delayed(const Duration(seconds: 2));
+
+    // 1) Sadece saklı bilgiyle
+    final j1 = await ConvoyBus.connect(code: code, myId: 'join1');
+    final retained = Completer<bool>();
+    final s1 = j1.messages.listen((m) {
+      if (m.kind == 'meta' && m.data?['l'] == 'lead1' && !retained.isCompleted) retained.complete(true);
+    });
+    final gotRetained = await retained.future.timeout(const Duration(seconds: 5), onTimeout: () => false);
+    print('saklı bilgi geldi mi: $gotRetained');
+    await s1.cancel();
+    await j1.close();
+
+    // 2) "Buradayım" deyince (WebSocket ile bağlanarak)
+    final j2 = await ConvoyBus.connect(code: code, myId: 'join2', webSocketOnly: true);
+    final answered = Completer<bool>();
+    final s2 = j2.messages.listen((m) {
+      if (m.kind == 'meta' && m.data?['l'] == 'lead1' && !answered.isCompleted) answered.complete(true);
+    });
+    await Future.delayed(const Duration(milliseconds: 500));
+    await j2.publish('hello', {'id': 'join2'});
+    final gotAnswer = await answered.future.timeout(const Duration(seconds: 8), onTimeout: () => false);
+    print('buradayım cevabı geldi mi (WebSocket): $gotAnswer');
+    expect(gotAnswer, isTrue);
+    await s2.cancel();
+    await lsub.cancel();
+    await j2.close();
+    await leader.close();
+  });
+
+  test('radyo yayınları açılıyor mu', () async {
+    final list = await searchStations('');
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
+    var ok = 0;
+    for (final s in list.take(10)) {
+      var url = Uri.parse(s.url);
+      var note = '';
+      try {
+        for (var hop = 0; hop < 5; hop++) {
+          final req = await client.getUrl(url)..followRedirects = false;
+          req.headers.set('User-Agent', 'MotoCall/0.2');
+          final res = await req.close().timeout(const Duration(seconds: 8));
+          if (res.isRedirect) {
+            final loc = res.headers.value('location') ?? '';
+            url = url.resolve(loc);
+            note += ' → ${url.scheme}';
+            await res.drain<void>().catchError((_) {});
+            continue;
+          }
+          final ct = res.headers.contentType?.mimeType ?? '?';
+          final first = await res.first.timeout(const Duration(seconds: 8));
+          print('${s.name}: ${res.statusCode} $ct ${first.length}B$note');
+          if (res.statusCode == 200) ok++;
+          break;
+        }
+      } catch (e) {
+        print('${s.name}: HATA $e$note');
+      }
+    }
+    client.close(force: true);
+    print('açılan yayın: $ok / 10');
+    expect(ok, greaterThan(3));
   });
 }

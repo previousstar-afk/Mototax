@@ -17,6 +17,9 @@ add = "".join(
 if add:
     t = t.replace("<application", add + "    <application", 1)
 t = re.sub(r'android:label="[^"]*"', 'android:label="MotoCall"', t, count=1)
+# Bazı radyo yayınları güvenli adresten güvensiz (http) adrese yönleniyor.
+if "usesCleartextTraffic" not in t:
+    t = t.replace('android:label="MotoCall"', 'android:label="MotoCall"\n        android:usesCleartextTraffic="true"', 1)
 man.write_text(t, encoding="utf-8")
 
 for name in ("build.gradle.kts", "build.gradle"):

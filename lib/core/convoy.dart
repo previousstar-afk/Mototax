@@ -137,8 +137,15 @@ class Convoy extends ChangeNotifier {
     final c = normalizeCode(rawCode);
     if (c.length != 6) throw Exception('Kod 6 karakter olmalı');
     await _open(c);
-    final deadline = DateTime.now().add(const Duration(seconds: 7));
+    // Konvoydakilere "buradayım" de; lider konvoy bilgisini hemen gönderir.
+    // (Sunucunun sakladığı bilgiye güvenmiyoruz.)
+    final deadline = DateTime.now().add(const Duration(seconds: 12));
+    var lastHello = DateTime.fromMillisecondsSinceEpoch(0);
     while (leaderId.isEmpty && DateTime.now().isBefore(deadline)) {
+      if (DateTime.now().difference(lastHello).inMilliseconds > 1500) {
+        lastHello = DateTime.now();
+        await _hello();
+      }
       await Future.delayed(const Duration(milliseconds: 200));
     }
     if (leaderId.isEmpty) {
@@ -153,6 +160,7 @@ class Convoy extends ChangeNotifier {
     joined = true;
     members[Profile.me.id] = Member(Profile.me.id, Profile.me.name, Profile.me.phone);
     await _publishPresence();
+    await _hello();
     _heartbeat = Timer.periodic(const Duration(seconds: 15), (_) => _publishPresence());
     _sweep = Timer.periodic(const Duration(seconds: 10), (_) => _sweepMembers());
     try {
@@ -291,6 +299,11 @@ class Convoy extends ChangeNotifier {
         station = s is Map ? Station.fromJson(s.cast<String, dynamic>()) : null;
         unawaited(_applyMusic());
         break;
+      case 'hello':
+        final from = d?['id'];
+        if (from == null || from == Profile.me.id) return;
+        unawaited(_answerHello());
+        return;
       case 'alert':
         if (d == null) return;
         final key = '${d['id']}-${d['ts']}';
@@ -340,6 +353,36 @@ class Convoy extends ChangeNotifier {
       ) ??
       Future<void>.value();
 
+  Future<void> _hello() =>
+      _bus?.publish('hello', {'id': Profile.me.id, 'ts': DateTime.now().millisecondsSinceEpoch}) ??
+      Future<void>.value();
+
+  /// Yeni gelen biri "buradayım" dediğinde: herkes kendini, lider de konvoyu yeniden gönderir.
+  Future<void> _answerHello() async {
+    if (!joined) return;
+    await _publishPresence();
+    if (!amLeader) return;
+    await _publishMeta();
+    if (stops.length >= 2) await _publishRoute();
+    if (station != null) await _publishMusic();
+  }
+
+  Future<void> _publishRoute() =>
+      _bus?.publish(
+        'route',
+        {
+          'v': routeVersion,
+          'st': [for (final s in stops) s.toJson()],
+          'o': options.toJson(),
+        },
+        retain: true,
+      ) ??
+      Future<void>.value();
+
+  Future<void> _publishMusic() =>
+      _bus?.publish('music', {'on': musicOn, 's': station?.toJson()}, retain: true) ??
+      Future<void>.value();
+
   /// Lider "yola çık" dediğinde herkesin ekranı sürüşe geçer.
   Future<void> start() async {
     started = true;
@@ -374,6 +417,13 @@ class Convoy extends ChangeNotifier {
       );
       await v.start();
       v.muted = muted;
+      // Kask/intercom bağlı değilse ses telefonun kulağa tutulan küçük hoparlöründen
+      // çıkıp duyulmuyor; o zaman ana hoparlörü aç.
+      final bt = await v.hasBluetooth();
+      if (bt == false) {
+        speaker = true;
+        await v.setSpeaker(true);
+      }
       v.levels.addListener(_onLevels);
       v.states.addListener(notifyListeners);
       voice = v;
@@ -523,15 +573,7 @@ class Convoy extends ChangeNotifier {
     routeVersion = DateTime.now().millisecondsSinceEpoch;
     route = null;
     notifyListeners();
-    await _bus?.publish(
-      'route',
-      {
-        'v': routeVersion,
-        'st': [for (final s in stops) s.toJson()],
-        'o': options.toJson(),
-      },
-      retain: true,
-    );
+    await _publishRoute();
     await _computeRoute();
   }
 
@@ -571,7 +613,7 @@ class Convoy extends ChangeNotifier {
     station = s;
     musicOn = true;
     notifyListeners();
-    await _bus?.publish('music', {'on': true, 's': s.toJson()}, retain: true);
+    await _publishMusic();
     await _applyMusic();
   }
 
@@ -579,7 +621,7 @@ class Convoy extends ChangeNotifier {
     if (!amLeader) return;
     musicOn = false;
     notifyListeners();
-    await _bus?.publish('music', {'on': false, 's': station?.toJson()}, retain: true);
+    await _publishMusic();
     await _applyMusic();
   }
 
@@ -617,7 +659,9 @@ class Convoy extends ChangeNotifier {
       }
       musicError = null;
     } catch (e) {
-      musicError = 'Bu radyo çalınamadı. Başka bir kanal dene.';
+      final detail = e.toString().replaceFirst('Exception: ', '');
+      musicError = 'Bu radyo çalınamadı, başka bir kanal dene. '
+          '(${detail.length > 90 ? detail.substring(0, 90) : detail})';
     }
     notifyListeners();
   }

@@ -63,6 +63,18 @@ class VoiceMesh {
     }
   }
 
+  /// Telefona bağlı bir Bluetooth kulaklık/intercom var mı?
+  Future<bool?> hasBluetooth() async {
+    try {
+      final devices = await navigator.mediaDevices.enumerateDevices();
+      final outs = devices.where((d) => d.kind == 'audiooutput').toList();
+      if (outs.isEmpty) return null;
+      return outs.any((d) => '${d.deviceId} ${d.label}'.toLowerCase().contains('bluetooth'));
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> setSpeaker(bool on) async {
     try {
       await Helper.setSpeakerphoneOn(on);

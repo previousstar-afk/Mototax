@@ -90,8 +90,16 @@ class _NavigationScreenState extends State<NavigationScreen> {
       _map.move(me, _map.camera.zoom < 13 ? 16 : _map.camera.zoom);
     }
     final r = _route;
-    if (me != null && r != null) _track(r, me);
+    // Rota takibi sadece yeni bir GPS konumu geldiğinde (ekran yenilemelerinde değil).
+    if (me != null && r != null && (me != _lastTracked || r != _lastRoute)) {
+      _lastTracked = me;
+      _lastRoute = r;
+      _track(r, me);
+    }
   }
+
+  LatLng? _lastTracked;
+  RouteResult? _lastRoute;
 
   void _track(RouteResult r, LatLng me) {
     final proj = project(r, me);
@@ -206,6 +214,7 @@ class _NavigationScreenState extends State<NavigationScreen> {
           final distToNext = next != null ? next.along - proj!.along : null;
 
           return Stack(
+            fit: StackFit.expand,
             children: [
               Positioned.fill(
                 child: FlutterMap(

@@ -234,6 +234,7 @@ class _MapPickScreenState extends State<MapPickScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       body: Stack(
+        fit: StackFit.expand,
         children: [
           FlutterMap(
             mapController: _map,

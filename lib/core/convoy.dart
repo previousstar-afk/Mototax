@@ -103,6 +103,7 @@ class Convoy extends ChangeNotifier {
   final _alerts = StreamController<ConvoyAlert>.broadcast();
   Stream<ConvoyAlert> get alerts => _alerts.stream;
   ConvoyAlert? emergency; // ekranın üstündeki kırmızı şerit
+  final Set<String> _seenAlerts = {};
 
   bool get active => _bus != null;
   bool get amLeader => leaderId == Profile.me.id;
@@ -292,6 +293,8 @@ class Convoy extends ChangeNotifier {
         break;
       case 'alert':
         if (d == null) return;
+        final key = '${d['id']}-${d['ts']}';
+        if (!_seenAlerts.add(key)) return;
         final la = d['la'], lo = d['lo'];
         final alert = ConvoyAlert(
           kind: d['k'] as String? ?? 'mola',
@@ -407,14 +410,23 @@ class Convoy extends ChangeNotifier {
     return voice?.states.value[id] ?? 'bağlanıyor';
   }
 
+  Set<String> _speaking = {};
+
   void _onLevels() {
-    final anyone = voice?.levels.value.values.any((l) => l > 0.04) ?? false;
+    final now = {
+      for (final e in (voice?.levels.value ?? const <String, double>{}).entries)
+        if (e.value > 0.04) e.key,
+    };
+    final changed = now.length != _speaking.length || !now.containsAll(_speaking);
+    _speaking = now;
+    final anyone = now.isNotEmpty;
     if (anyone && voiceFirst) {
       _unduck?.cancel();
       _unduck = null;
       if (!ducked) {
         ducked = true;
         _music.setDucked(true);
+        notifyListeners();
       }
     } else if (ducked && _unduck == null) {
       _unduck = Timer(const Duration(milliseconds: 1500), () {
@@ -424,7 +436,7 @@ class Convoy extends ChangeNotifier {
         notifyListeners();
       });
     }
-    notifyListeners();
+    if (changed) notifyListeners();
   }
 
   // ───────────────────────── konum ─────────────────────────

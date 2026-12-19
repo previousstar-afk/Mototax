@@ -2,6 +2,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 import 'package:motocall/core/bus.dart';
 import 'package:motocall/core/music.dart';
@@ -40,6 +41,16 @@ void main() {
     );
     print('kaçınan rota: ${(r.distance / 1000).toStringAsFixed(1)} km, uygulanan: "${r.excluded}"');
     expect(r.distance, greaterThan(50000));
+  });
+
+  test('harita karoları (CARTO koyu)', () async {
+    final res = await http.get(
+      Uri.parse('https://a.basemaps.cartocdn.com/dark_all/12/2357/1574.png'),
+      headers: {'User-Agent': 'MotoCall/0.2'},
+    );
+    print('karo: ${res.statusCode}, ${res.bodyBytes.length} bayt, ${res.headers['content-type']}');
+    expect(res.statusCode, 200);
+    expect(res.headers['content-type'], contains('image'));
   });
 
   test('radyo listesi', () async {

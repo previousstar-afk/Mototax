@@ -39,32 +39,26 @@ jobs:
         with:
           tag_name: motocall-0.1.${{ github.run_number }}
           name: MotoCall 0.1 (${{ github.run_number }})
-          files: MotoCall.apk
+          files: |
+            MotoCall.apk
+            analyze.log
           prerelease: true
           make_latest: false
           target_commitish: ${{ github.sha }}
-      - name: APK'yi ayri dala koy
-        run: |
-          mkdir -p /tmp/out && cp MotoCall.apk analyze.log /tmp/out/
-          git config user.email bot@motocall.local
-          git config user.name bot
-          git checkout -q --orphan motocall-apk
-          git rm -rq --cached .
-          cp /tmp/out/* .
-          git add -f MotoCall.apk analyze.log
-          git commit -qm "MotoCall APK ${{ github.run_number }}"
-          git push -qf origin motocall-apk
-      - name: Hata kaydini gonder
+      - name: Hata kaydini hazirla
         if: failure()
         run: |
-          mkdir -p /tmp/log
-          cp build.log analyze.log /tmp/log/ 2>/dev/null || true
-          grep -E "error|Error|FAILURE|What went wrong|Exception" -A4 /tmp/log/*.log | head -300 > /tmp/log/hatalar.txt || true
-          git config user.email bot@motocall.local
-          git config user.name bot
-          git checkout -q --orphan motocall-log
-          git rm -rq --cached .
-          cp /tmp/log/* .
-          git add -f *.log hatalar.txt
-          git commit -qm "MotoCall log ${{ github.run_number }}"
-          git push -qf origin motocall-log
+          touch build.log analyze.log
+          grep -E "error|Error|FAILURE|What went wrong|Exception" -A4 build.log analyze.log | head -300 > hatalar.txt || true
+      - uses: softprops/action-gh-release@v2
+        if: failure()
+        with:
+          tag_name: motocall-hata-${{ github.run_number }}
+          name: MotoCall hata kaydi (${{ github.run_number }})
+          files: |
+            build.log
+            analyze.log
+            hatalar.txt
+          prerelease: true
+          make_latest: false
+          target_commitish: ${{ github.sha }}

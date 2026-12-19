@@ -67,6 +67,22 @@ Future<List<Station>> searchStations(String query) async {
   throw Exception('Radyo listesi alınamadı: $lastError');
 }
 
+/// Kanal şu an yayın yapıyor mu? (ilk baytları almayı dener)
+Future<bool> checkStation(Station s) async {
+  final client = http.Client();
+  try {
+    final req = http.Request('GET', Uri.parse(s.url))..headers.addAll(_ua);
+    final res = await client.send(req).timeout(const Duration(seconds: 7));
+    if (res.statusCode >= 400) return false;
+    await res.stream.first.timeout(const Duration(seconds: 7));
+    return true;
+  } catch (_) {
+    return false;
+  } finally {
+    client.close();
+  }
+}
+
 /// Bu telefondaki müzik çalar. Ses düzeyi kişiye özel; biri konuşunca kısılır.
 class MusicPlayer {
   final AudioPlayer _player = AudioPlayer(

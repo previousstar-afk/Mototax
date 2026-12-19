@@ -21,6 +21,7 @@ class _MusicScreenState extends State<MusicScreen> {
   final _search = TextEditingController();
   Timer? _debounce;
   List<Station> _stations = [];
+  final Map<String, bool> _alive = {}; // kanal adresi → yayın var mı
   bool _loading = false;
   String? _error;
   int _q = 0;
@@ -51,11 +52,30 @@ class _MusicScreenState extends State<MusicScreen> {
         _stations = s;
         if (s.isEmpty) _error = 'Kanal bulunamadı.';
       });
+      _checkAll(s, id);
     } catch (e) {
       if (!mounted || id != _q) return;
       setState(() => _error = 'Radyo listesi alınamadı. İnternetini kontrol et.');
     } finally {
       if (mounted && id == _q) setState(() => _loading = false);
+    }
+  }
+
+  /// Kanalları arka planda dener; yayını olmayanları sona alır.
+  Future<void> _checkAll(List<Station> list, int id) async {
+    for (var i = 0; i < list.length; i += 8) {
+      final batch = list.skip(i).take(8).toList();
+      final results = await Future.wait(batch.map(checkStation));
+      if (!mounted || id != _q) return;
+      setState(() {
+        for (var k = 0; k < batch.length; k++) {
+          _alive[batch[k].url] = results[k];
+        }
+        _stations.sort((a, b) {
+          int rank(Station s) => _alive[s.url] == false ? 1 : 0;
+          return rank(a) - rank(b);
+        });
+      });
     }
   }
 
@@ -270,7 +290,12 @@ class _MusicScreenState extends State<MusicScreen> {
       itemBuilder: (_, i) {
         final s = _stations[i];
         final current = c.musicOn && c.station?.url == s.url;
+        final alive = _alive[s.url];
+        final tags = alive == false
+            ? 'yayın yok'
+            : (alive == null ? 'kontrol ediliyor… ${s.tags}' : s.tags);
         return ListTile(
+          enabled: alive != false,
           contentPadding: const EdgeInsets.symmetric(horizontal: 4),
           leading: Icon(current ? Icons.graphic_eq_rounded : Icons.radio_rounded,
               color: current ? MC.yellow : MC.grey),
@@ -278,11 +303,13 @@ class _MusicScreenState extends State<MusicScreen> {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: MC.body(15, weight: FontWeight.w600, color: current ? MC.yellow : MC.white)),
-          subtitle: s.tags.isEmpty
+          subtitle: tags.trim().isEmpty
               ? null
-              : Text(s.tags,
-                  maxLines: 1, overflow: TextOverflow.ellipsis, style: MC.body(12, color: MC.grey)),
-          onTap: () => c.shareMusic(s),
+              : Text(tags,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: MC.body(12, color: alive == false ? MC.orange : MC.grey)),
+          onTap: alive == false ? null : () => c.shareMusic(s),
         );
       },
     );

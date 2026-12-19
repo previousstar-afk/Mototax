@@ -660,8 +660,13 @@ class Convoy extends ChangeNotifier {
       musicError = null;
     } catch (e) {
       final detail = e.toString().replaceFirst('Exception: ', '');
-      musicError = 'Bu radyo çalınamadı, başka bir kanal dene. '
+      musicError = 'Bu kanal şu an çalmıyor, başka bir kanal seç. '
           '(${detail.length > 90 ? detail.substring(0, 90) : detail})';
+      if (amLeader && musicOn) {
+        // Liderde çalmayan kanalı ekibe göndermeyelim.
+        musicOn = false;
+        unawaited(_publishMusic());
+      }
     }
     notifyListeners();
   }

@@ -19,7 +19,8 @@ class ConvoyBus {
   final SecretKey _key;
   final MqttServerClient _client;
   final _algo = AesGcm.with256bits();
-  final _incoming = StreamController<BusMessage>.broadcast();
+  // Tek dinleyicili akış: dinleyici bağlanana kadar gelen (ör. saklı) mesajlar kaybolmaz.
+  final _incoming = StreamController<BusMessage>();
   StreamSubscription? _sub;
   bool _closed = false;
 
@@ -152,7 +153,7 @@ class ConvoyBus {
     try {
       _client.disconnect();
     } catch (_) {}
-    await _incoming.close();
+    unawaited(_incoming.close());
   }
 }
 

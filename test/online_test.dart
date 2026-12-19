@@ -38,7 +38,7 @@ void main() {
       const [LatLng(38.4370, 27.1430), LatLng(38.3240, 26.3030)],
       options: const RouteOptions(avoidMotorway: true, avoidToll: true),
     );
-    print('kaçınan rota: ${(r.distance / 1000).toStringAsFixed(1)} km');
+    print('kaçınan rota: ${(r.distance / 1000).toStringAsFixed(1)} km, uygulanan: "${r.excluded}"');
     expect(r.distance, greaterThan(50000));
   });
 

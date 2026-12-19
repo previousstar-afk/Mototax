@@ -36,6 +36,11 @@ jobs:
         run: |
           flutter test test/core_test.dart test/widget_test.dart 2>&1 | tee test.log || true
           flutter test test/online_test.dart --reporter expanded 2>&1 | tee -a test.log || true
+      - name: Ekran goruntuleri
+        run: |
+          flutter test --update-goldens test/screens_test.dart --reporter expanded 2>&1 | tee screens.log || true
+          mkdir -p shots && cp test/shots/*.png shots/ 2>/dev/null || true
+          ls -la shots | tee -a screens.log
       - name: APK derle
         run: flutter build apk --release 2>&1 | tee -a build.log
       - run: cp build/app/outputs/flutter-apk/app-release.apk MotoCall.apk
@@ -47,13 +52,15 @@ jobs:
             MotoCall.apk
             analyze.log
             test.log
+            screens.log
+            shots/*.png
           prerelease: true
           make_latest: false
           target_commitish: ${{ github.sha }}
       - name: Hata kaydini hazirla
         if: failure()
         run: |
-          touch build.log analyze.log test.log
+          touch build.log analyze.log test.log screens.log
           grep -E "error|Error|FAILURE|What went wrong|Exception" -A4 build.log analyze.log | head -300 > hatalar.txt || true
       - uses: softprops/action-gh-release@v2
         if: failure()
@@ -64,6 +71,8 @@ jobs:
             build.log
             analyze.log
             test.log
+            screens.log
+            shots/*.png
             hatalar.txt
           prerelease: true
           make_latest: false

@@ -421,7 +421,7 @@ class _NavigationScreenState extends State<NavigationScreen> {
     );
   }
 
-  Widget _bottomInfo(Convoy c, RouteResult? r, Projection? proj, bool onRoute) {
+  Widget _bottomInfo(Convoy c, RouteResult? r, RoutePos? proj, bool onRoute) {
     if (r == null || proj == null) {
       return Row(
         children: [

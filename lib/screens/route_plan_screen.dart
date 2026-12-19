@@ -360,6 +360,13 @@ class _RoutePlanScreenState extends State<RoutePlanScreen> {
             const SizedBox(height: 12),
             WarningBox(text: _error!, action: 'TEKRAR', onAction: _computePreview),
           ],
+          if (_preview != null && _preview!.excluded != _options.exclude) ...[
+            const SizedBox(height: 12),
+            WarningBox(
+              text: 'Seçeneklerin hepsi birlikte uygulanamadı. '
+                  'Uygulanan: ${_excludeText(_preview!.excluded)}.',
+            ),
+          ],
           const SizedBox(height: 8),
           Text(
             'Yanlış bir durağa dokunup değiştirebilir, çarpıyla silebilir, '
@@ -387,6 +394,12 @@ class _RoutePlanScreenState extends State<RoutePlanScreen> {
         child: _StopTile(index: i, count: _stops.length, place: _stops[i]),
       ),
     );
+  }
+
+  static String _excludeText(String ex) {
+    if (ex.isEmpty) return 'hiçbiri';
+    const names = {'motorway': 'otoyoldan kaçın', 'toll': 'gişesiz', 'ferry': 'feribotsuz'};
+    return ex.split(',').map((e) => names[e] ?? e).join(', ');
   }
 
   static String _duration(double seconds) {

@@ -138,6 +138,7 @@ class RouteStep {
 
 class RouteResult {
   RouteResult({
+    this.excluded = '',
     required this.points,
     required this.cumulative,
     required this.steps,
@@ -150,6 +151,7 @@ class RouteResult {
   final List<RouteStep> steps;
   final double distance; // metre
   final double duration; // saniye
+  final String excluded; // uygulanan kaçınmalar: "motorway,toll" gibi
 
   double get speed => duration > 0 ? distance / duration : 13.9;
 }
@@ -157,8 +159,30 @@ class RouteResult {
 const _dist = Distance();
 
 /// Noktalar arasında (sırayla) motor rotası hesaplar.
+/// Seçenekler birlikte desteklenmezse tek tek dener; hangisinin uygulandığı [RouteResult.excluded]'da.
 Future<RouteResult> fetchRoute(List<LatLng> waypoints,
     {RouteOptions options = const RouteOptions()}) async {
+  final parts = options.exclude.isEmpty ? <String>[] : options.exclude.split(',');
+  final attempts = <String>[
+    if (parts.isNotEmpty) parts.join(','),
+    if (parts.length > 1) ...parts,
+    '',
+  ];
+  Object? last;
+  for (final ex in attempts) {
+    try {
+      return await _fetchOnce(waypoints, ex);
+    } catch (e) {
+      last = e;
+      final msg = e.toString();
+      // Sadece "bu seçenek desteklenmiyor" hatasında bir sonrakini dene.
+      if (!msg.contains('xclude') && !msg.contains('not supported')) rethrow;
+    }
+  }
+  throw last ?? Exception('Rota bulunamadı');
+}
+
+Future<RouteResult> _fetchOnce(List<LatLng> waypoints, String exclude) async {
   if (waypoints.length < 2) throw Exception('En az iki nokta gerekli');
   final coords = waypoints
       .map((p) => '${p.longitude.toStringAsFixed(6)},${p.latitude.toStringAsFixed(6)}')
@@ -169,7 +193,7 @@ Future<RouteResult> fetchRoute(List<LatLng> waypoints,
     'steps': 'true',
     'alternatives': 'false',
   };
-  if (options.exclude.isNotEmpty) params['exclude'] = options.exclude;
+  if (exclude.isNotEmpty) params['exclude'] = exclude;
   final uri = Uri.https('router.project-osrm.org', '/route/v1/driving/$coords', params);
   final res = await http.get(uri, headers: _headers).timeout(const Duration(seconds: 15));
   final j = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
@@ -217,6 +241,7 @@ Future<RouteResult> fetchRoute(List<LatLng> waypoints,
   ];
 
   return RouteResult(
+    excluded: exclude,
     points: pts,
     cumulative: cumulative,
     steps: scaled,
@@ -241,8 +266,8 @@ List<double> cumulativeDistances(List<LatLng> pts) {
 }
 
 /// Konumun rotaya göre durumu.
-class Projection {
-  Projection(this.along, this.offset, this.point);
+class RoutePos {
+  RoutePos(this.along, this.offset, this.point);
 
   final double along; // rotanın başından metre
   final double offset; // rotadan sapma (metre)
@@ -251,15 +276,15 @@ class Projection {
 
 /// Bir konumu rota çizgisine izdüşürür. [hintAlong] verilirse önce o civara bakar
 /// (geri dönen yollarda yanlış parçaya atlamasın diye).
-Projection project(RouteResult r, LatLng p, {double? hintAlong}) {
+RoutePos project(RouteResult r, LatLng p, {double? hintAlong}) {
   final pts = r.points;
-  if (pts.length < 2) return Projection(0, double.infinity, p);
+  if (pts.length < 2) return RoutePos(0, double.infinity, p);
   // Yerel düzlem: enlem/boylamı metreye çevir.
   final lat0 = p.latitude * math.pi / 180;
   final mx = 111320.0 * math.cos(lat0);
   const my = 110540.0;
 
-  var best = Projection(0, double.infinity, pts.first);
+  var best = RoutePos(0, double.infinity, pts.first);
   var bestScore = double.infinity;
   for (var i = 0; i < pts.length - 1; i++) {
     final a = pts[i], b = pts[i + 1];
@@ -277,7 +302,7 @@ Projection project(RouteResult r, LatLng p, {double? hintAlong}) {
     final score = d + penalty;
     if (score < bestScore) {
       bestScore = score;
-      best = Projection(
+      best = RoutePos(
         along,
         d,
         LatLng(a.latitude + t * (b.latitude - a.latitude),

@@ -7,6 +7,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:motocall/core/convoy.dart';
 import 'package:motocall/core/profile.dart';
+import 'package:motocall/core/voice.dart';
 
 final _env = Platform.environment;
 final _index = int.parse(_env['PHONE']!);
@@ -42,6 +43,9 @@ Future<void> main() async {
   final out = <String, dynamic>{'telefon': _names[_index]};
   final c = Convoy.i;
   final sw = Stopwatch();
+  final olaylar = <String>[];
+  out['olaylar'] = olaylar;
+  VoiceMesh.trace = (s) => olaylar.add('${sw.elapsedMilliseconds} $s');
   try {
     await Profile.load();
     await Profile.save(name: _names[_index], phone: '');

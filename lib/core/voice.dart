@@ -74,6 +74,7 @@ class VoiceMesh {
       },
       'video': false,
     });
+    trace?.call('mikrofon hazır');
     _applyMute();
     _statsTimer = Timer.periodic(const Duration(milliseconds: 400), (_) => _pollLevels());
   }
@@ -140,19 +141,26 @@ class VoiceMesh {
     }
   }
 
-  Future<_Peer> _create(String id) async {
+  /// Teşhis için olay kaydı (testte doldurulur).
+  static void Function(String)? trace;
+
+  // Teklifinden önce ulaşan adres bilgileri: (kimlik/oturum) → adresler.
+  final Map<String, List<RTCIceCandidate>> _early = {};
+
+  Future<_Peer> _create(String id, String session) async {
     final pc = await createPeerConnection({'iceServers': _ice, 'sdpSemantics': 'unified-plan'});
-    final peer = _Peer(pc);
+    final peer = _Peer(pc, session);
     _peers[id] = peer;
     for (final t in _local!.getAudioTracks()) {
       await pc.addTrack(t, _local!);
     }
     pc.onIceCandidate = (c) {
       if (c.candidate == null) return;
-      signal(id, {'k': 'ice', 'c': c.candidate, 'm': c.sdpMid, 'i': c.sdpMLineIndex});
+      signal(id, {'k': 'ice', 's': session, 'c': c.candidate, 'm': c.sdpMid, 'i': c.sdpMLineIndex});
     };
     pc.onConnectionState = (s) {
       peer.state = s;
+      trace?.call('$id durum ${_stateText(s)}');
       _publishStates();
     };
     _publishStates();
@@ -160,10 +168,12 @@ class VoiceMesh {
   }
 
   Future<void> _call(String id) async {
-    final peer = await _create(id);
+    final session = '${DateTime.now().microsecondsSinceEpoch}';
+    trace?.call('$id aranıyor');
+    final peer = await _create(id, session);
     final offer = await peer.pc.createOffer({'offerToReceiveAudio': true});
     await peer.pc.setLocalDescription(offer);
-    await signal(id, {'k': 'offer', 'sdp': offer.sdp, 't': offer.type});
+    await signal(id, {'k': 'offer', 's': session, 'sdp': offer.sdp, 't': offer.type});
   }
 
   /// Konvoy kanalından bu telefona gelen bağlantı mesajı.
@@ -173,32 +183,40 @@ class VoiceMesh {
   Future<void> _onSignal(String from, Map<String, dynamic> data) async {
     if (_disposed || _local == null || from == myId) return;
     final kind = data['k'];
+    final session = '${data['s'] ?? ''}';
+    if (kind != 'ice') trace?.call('$from geldi: $kind');
     try {
       if (kind == 'offer') {
         if (_peers.containsKey(from)) await _close(from);
-        final peer = await _create(from);
+        final peer = await _create(from, session);
+        peer.pending.addAll(_early.remove('$from/$session') ?? const []);
+        _early.removeWhere((k, _) => k.startsWith('$from/'));
         await peer.pc.setRemoteDescription(
             RTCSessionDescription(data['sdp'] as String?, data['t'] as String?));
         peer.remoteSet = true;
         await peer.flushCandidates();
         final answer = await peer.pc.createAnswer({'offerToReceiveAudio': true});
         await peer.pc.setLocalDescription(answer);
-        await signal(from, {'k': 'answer', 'sdp': answer.sdp, 't': answer.type});
+        await signal(from, {'k': 'answer', 's': session, 'sdp': answer.sdp, 't': answer.type});
       } else if (kind == 'answer') {
         final peer = _peers[from];
-        if (peer == null || peer.remoteSet) return;
+        if (peer == null || peer.remoteSet || peer.session != session) return;
         await peer.pc.setRemoteDescription(
             RTCSessionDescription(data['sdp'] as String?, data['t'] as String?));
         peer.remoteSet = true;
         await peer.flushCandidates();
       } else if (kind == 'ice') {
         final peer = _peers[from];
-        if (peer == null) return;
         final cand = RTCIceCandidate(
           data['c'] as String?,
           data['m'] as String?,
           (data['i'] as num?)?.toInt(),
         );
+        if (peer == null || peer.session != session) {
+          final list = _early.putIfAbsent('$from/$session', () => []);
+          if (list.length < 40) list.add(cand);
+          return;
+        }
         if (peer.remoteSet) {
           await peer.pc.addCandidate(cand);
         } else {
@@ -273,9 +291,10 @@ class VoiceMesh {
 }
 
 class _Peer {
-  _Peer(this.pc);
+  _Peer(this.pc, this.session);
 
   final RTCPeerConnection pc;
+  final String session;
   final DateTime created = DateTime.now();
   RTCPeerConnectionState? state;
   bool remoteSet = false;

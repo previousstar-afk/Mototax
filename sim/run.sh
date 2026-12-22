@@ -17,5 +17,5 @@ for i in $(seq 0 $((N-1))); do
   PHONE=$i dbus-run-session xvfb-run -a "$APP" > $SIMDIR/log$i.txt 2>&1 &
 done
 for t in $(seq 1 90); do sleep 4; [ $(ls $SIMDIR/sonuc*.json 2>/dev/null | wc -l) = $N ] && break; done
-cat $SIMDIR/sonuc*.json; for i in $(seq 0 $((N-1))); do echo "--- log $i"; tail -25 $SIMDIR/log$i.txt; done
+cat $SIMDIR/sonuc*.json; for i in $(seq 0 $((N-1))); do echo "--- log $i"; tail -4 $SIMDIR/log$i.txt; done
 kill $LOOPS; pkill paplay; pkill motocall; pkill Xvfb; pkill pulseaudio; exit 0

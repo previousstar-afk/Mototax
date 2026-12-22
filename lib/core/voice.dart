@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
+import 'package:http/http.dart' as http;
 
 /// Konvoydaki telefonlar arasında sesli konuşma.
 ///
@@ -28,16 +30,42 @@ class VoiceMesh {
   /// Bağlı eşler (kimlik → bağlantı durumu metni).
   final ValueNotifier<Map<String, String>> states = ValueNotifier(const {});
 
-  static const _config = {
-    'iceServers': [
-      {'urls': 'stun:stun.l.google.com:19302'},
-      {'urls': 'stun:stun1.l.google.com:19302'},
-      {'urls': 'stun:stun.cloudflare.com:3478'},
-    ],
-    'sdpSemantics': 'unified-plan',
-  };
+  static const _stun = [
+    {'urls': 'stun:stun.l.google.com:19302'},
+    {'urls': 'stun:stun1.l.google.com:19302'},
+    {'urls': 'stun:stun.cloudflare.com:3478'},
+  ];
+
+  /// Doğrudan bağlanamayan hatlar için aktarma (TURN) bilgisini veren adres.
+  /// server/turn-worker.js Cloudflare'e kurulunca buraya onun adresi yazılır.
+  static const turnUrl = String.fromEnvironment('TURN_URL');
+
+  List<Map<String, dynamic>> _ice = _stun;
+
+  Future<void> _loadIce() async {
+    if (turnUrl.isEmpty) return;
+    try {
+      final res = await http.get(Uri.parse(turnUrl)).timeout(const Duration(seconds: 6));
+      if (res.statusCode != 200) return;
+      final list = (jsonDecode(res.body) as Map)['iceServers'];
+      final servers = list is List ? list : [list];
+      _ice = [..._stun, for (final s in servers) (s as Map).cast<String, dynamic>()];
+    } catch (e) {
+      debugPrint('aktarma sunucusu bilgisi alınamadı: $e');
+    }
+  }
+
+  /// Bağlantı işlemleri sırayla yapılır; aynı kişiye iki kez bağlanma ve
+  /// erken gelen adres bilgisinin kaybolması böylece önlenir.
+  Future<void> _queue = Future.value();
+
+  Future<void> _enqueue(Future<void> Function() job) =>
+      _queue = _queue.then((_) => job()).catchError((Object e) {
+        debugPrint('ses bağlantısı hatası: $e');
+      });
 
   Future<void> start() async {
+    await _loadIce();
     _local = await navigator.mediaDevices.getUserMedia({
       'audio': {
         'echoCancellation': true,
@@ -83,7 +111,12 @@ class VoiceMesh {
 
   /// Konvoyda olan üyeler değiştiğinde çağrılır. Eksik bağlantıları kurar,
   /// ayrılanlarınkini kapatır. Çakışma olmasın diye kimliği küçük olan arar.
-  Future<void> syncMembers(Iterable<String> ids) async {
+  Future<void> syncMembers(Iterable<String> ids) {
+    final snapshot = ids.toList();
+    return _enqueue(() => _syncMembers(snapshot));
+  }
+
+  Future<void> _syncMembers(Iterable<String> ids) async {
     if (_disposed || _local == null) return;
     final wanted = ids.where((id) => id != myId).toSet();
     for (final id in _peers.keys.toList()) {
@@ -108,7 +141,7 @@ class VoiceMesh {
   }
 
   Future<_Peer> _create(String id) async {
-    final pc = await createPeerConnection(_config);
+    final pc = await createPeerConnection({'iceServers': _ice, 'sdpSemantics': 'unified-plan'});
     final peer = _Peer(pc);
     _peers[id] = peer;
     for (final t in _local!.getAudioTracks()) {
@@ -134,7 +167,10 @@ class VoiceMesh {
   }
 
   /// Konvoy kanalından bu telefona gelen bağlantı mesajı.
-  Future<void> onSignal(String from, Map<String, dynamic> data) async {
+  Future<void> onSignal(String from, Map<String, dynamic> data) =>
+      _enqueue(() => _onSignal(from, data));
+
+  Future<void> _onSignal(String from, Map<String, dynamic> data) async {
     if (_disposed || _local == null || from == myId) return;
     final kind = data['k'];
     try {

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
@@ -208,7 +209,10 @@ class Convoy extends ChangeNotifier {
     await _busSub?.cancel();
     await voice?.dispose();
     voice = null;
-    await _music.stop();
+    _earlySignals.clear();
+    try {
+      await _music.stop();
+    } catch (_) {}
     await bus?.close();
     _bus = null;
     try {
@@ -236,6 +240,8 @@ class Convoy extends ChangeNotifier {
   }
 
   // ───────────────────────── gelen mesajlar ─────────────────────────
+
+  final List<(String, Map<String, dynamic>)> _earlySignals = [];
 
   void _onMessage(BusMessage m) {
     final d = m.data;
@@ -274,7 +280,15 @@ class Convoy extends ChangeNotifier {
       case 'sig':
         if (d == null) return;
         final from = d['f'] as String?;
-        if (from != null) voice?.onSignal(from, d);
+        if (from == null) return;
+        final v = voice;
+        if (v != null) {
+          v.onSignal(from, d);
+        } else {
+          // Mikrofon izni beklenirken gelen bağlantı isteği kaybolmasın.
+          _earlySignals.add((from, d));
+          if (_earlySignals.length > 300) _earlySignals.removeAt(0);
+        }
         return;
       case 'route':
         if (d == null) {
@@ -400,15 +414,18 @@ class Convoy extends ChangeNotifier {
   // ───────────────────────── ses ─────────────────────────
 
   Future<void> _startVoice() async {
-    final mic = await Permission.microphone.request();
-    if (!mic.isGranted) {
-      voiceError = 'Mikrofon izni verilmedi. Ayarlardan izin ver.';
-      notifyListeners();
-      return;
+    // İzin penceresi sadece telefonlarda var (Linux'taki testte yok).
+    if (Platform.isAndroid || Platform.isIOS) {
+      final mic = await Permission.microphone.request();
+      if (!mic.isGranted) {
+        voiceError = 'Mikrofon izni verilmedi. Ayarlardan izin ver.';
+        notifyListeners();
+        return;
+      }
+      try {
+        await Permission.bluetoothConnect.request();
+      } catch (_) {}
     }
-    try {
-      await Permission.bluetoothConnect.request();
-    } catch (_) {}
     try {
       final v = VoiceMesh(
         myId: Profile.me.id,
@@ -428,6 +445,10 @@ class Convoy extends ChangeNotifier {
       v.states.addListener(notifyListeners);
       voice = v;
       voiceError = null;
+      for (final (from, d) in _earlySignals) {
+        unawaited(v.onSignal(from, d));
+      }
+      _earlySignals.clear();
       _syncVoice();
     } catch (e) {
       voiceError = 'Ses başlatılamadı: $e';

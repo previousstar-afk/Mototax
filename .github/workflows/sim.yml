@@ -1,0 +1,35 @@
+name: 5 telefon testi
+on:
+  push:
+    branches: [motocall]
+permissions:
+  contents: write
+jobs:
+  sim:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libpulse-dev libasound2-dev pulseaudio pulseaudio-utils espeak-ng xvfb dbus-x11 > /dev/null
+      - name: Derle ve calistir
+        shell: bash
+        run: |
+          set -o pipefail
+          {
+            flutter create --org com.motocall --project-name motocall --platforms=linux . &&
+            flutter build linux --release -t sim/phone.dart &&
+            timeout 480 bash sim/run.sh
+          } 2>&1 | tee sim.log
+      - uses: softprops/action-gh-release@v2
+        if: always()
+        with:
+          tag_name: motocall-sim-${{ github.run_number }}
+          name: 5 telefon testi (${{ github.run_number }})
+          files: sim.log
+          prerelease: true
+          make_latest: false
+          target_commitish: ${{ github.sha }}

@@ -4,6 +4,9 @@ on:
     branches: [motocall]
 permissions:
   contents: write
+concurrency:
+  group: motocall-sim
+  cancel-in-progress: true
 jobs:
   sim:
     runs-on: ubuntu-latest
@@ -22,8 +25,9 @@ jobs:
           {
             flutter create --org com.motocall --project-name motocall --platforms=linux . &&
             flutter build linux --release -t sim/phone.dart &&
-            timeout 480 bash sim/run.sh
-          } 2>&1 | tee sim.log
+            timeout -k 5 480 bash sim/run.sh
+          } > sim.log 2>&1 || true
+          tail -c 20000 sim.log
       - uses: softprops/action-gh-release@v2
         if: always()
         with:

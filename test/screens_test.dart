@@ -71,7 +71,7 @@ Future<void> _shot(WidgetTester t, Widget screen, String name, {int waitMs = 0})
 
 void _setupConvoy({bool started = true}) {
   final c = Convoy.i;
-  c.code = 'K7A42X';
+  c.code = '482913';
   c.name = 'Ege Turu';
   c.leaderId = Profile.me.id;
   c.started = started;

@@ -53,6 +53,15 @@ void main() {
     expect(r.cumulative.last, closeTo(r.distance, r.distance * 0.02));
   });
 
+  test('ücretli otoyolsuz seçeneği ana yolu yasaklamaz (İnegöl → Bursa)', () async {
+    final r = await fetchRoute(const [LatLng(40.0895, 29.510), LatLng(40.186, 29.061)],
+        options: const RouteOptions(avoidToll: true));
+    print('İnegöl-Bursa: ${(r.distance / 1000).round()} km ${(r.duration / 60).round()} dk '
+        'uygulanan="${r.excluded}"');
+    expect(r.excluded, 'toll');
+    expect(r.duration / 60, lessThan(65));
+  });
+
   test('harita karoları gerçekten farklı yerleri gösteriyor', () async {
     final seen = <String>{};
     for (final x in [4714, 4715, 4716]) {

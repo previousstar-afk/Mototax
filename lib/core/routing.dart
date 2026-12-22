@@ -184,8 +184,10 @@ Future<RouteResult> _fetchAvoiding(List<LatLng> waypoints, RouteOptions o) async
           'costing': 'motorcycle',
           'costing_options': {
             'motorcycle': {
+              // 0: D-yollarından (ana yol) da kaçar, köy yollarına girer: "Sakin yollar".
               'use_highways': o.avoidMotorway ? 0.0 : 0.5,
-              'use_tolls': o.avoidToll ? 0.0 : 0.5,
+              // Ücretli yollar tamamen yasak; ücretsiz ana yollar serbest.
+              if (o.avoidToll) 'exclude_tolls': true,
               'use_ferry': o.avoidFerry ? 0.0 : 0.5,
             },
           },

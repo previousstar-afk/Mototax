@@ -136,7 +136,7 @@ class Convoy extends ChangeNotifier {
   /// Kodla konvoyu bulur (henüz katılmadan). Bulunamazsa hata verir.
   Future<void> find(String rawCode) async {
     final c = normalizeCode(rawCode);
-    if (c.length != 6) throw Exception('Kod 6 karakter olmalı');
+    if (c.length != 6) throw Exception('Kod 6 rakam olmalı');
     await _open(c);
     // Konvoydakilere "buradayım" de; lider konvoy bilgisini hemen gönderir.
     // (Sunucunun sakladığı bilgiye güvenmiyoruz.)
@@ -205,8 +205,10 @@ class Convoy extends ChangeNotifier {
     _heartbeat?.cancel();
     _sweep?.cancel();
     _unduck?.cancel();
-    await _posSub?.cancel();
-    _posSub = null;
+    _locTimer?.cancel();
+    await _stopPositions();
+    _lastFix = null;
+    locationError = null;
     await _busSub?.cancel();
     await voice?.dispose();
     voice = null;
@@ -378,6 +380,7 @@ class Convoy extends ChangeNotifier {
   Future<void> _answerHello() async {
     if (!joined) return;
     await _publishPresence();
+    await _publishLocation(); // dururken de görünelim, yeni gelen de görsün
     if (!amLeader) return;
     await _publishMeta();
     if (stops.length >= 2) await _publishRoute();
@@ -515,36 +518,88 @@ class Convoy extends ChangeNotifier {
 
   // ───────────────────────── konum ─────────────────────────
 
+  Timer? _locTimer;
+  bool _locBusy = false;
+  DateTime? _lastFix;
+
+  @visibleForTesting
+  Future<void> startLocationForTest() => _startLocation();
+
   Future<void> _startLocation() async {
     try {
-      if (!await Geolocator.isLocationServiceEnabled()) {
-        locationError = 'Telefonun konumu kapalı. Açınca konum paylaşılır.';
-        notifyListeners();
+      if (await Geolocator.checkPermission() == LocationPermission.denied) {
+        await Geolocator.requestPermission();
       }
-      var perm = await Geolocator.checkPermission();
-      if (perm == LocationPermission.denied) perm = await Geolocator.requestPermission();
-      if (perm == LocationPermission.denied || perm == LocationPermission.deniedForever) {
-        locationError = 'Konum izni verilmedi. Ayarlardan izin ver.';
-        notifyListeners();
+    } catch (_) {}
+    await _checkLocation();
+    // Konum sonradan açılır ya da izin sonradan verilirse kendiliğinden başlasın.
+    _locTimer?.cancel();
+    _locTimer = Timer.periodic(const Duration(seconds: 3), (_) => _checkLocation());
+  }
+
+  void _setLocationError(String? e) {
+    if (locationError == e) return;
+    locationError = e;
+    notifyListeners();
+  }
+
+  Future<void> _stopPositions() async {
+    final s = _posSub;
+    _posSub = null;
+    await s?.cancel();
+  }
+
+  Future<void> _checkLocation() async {
+    if (_locBusy) return;
+    _locBusy = true;
+    try {
+      if (!await Geolocator.isLocationServiceEnabled()) {
+        await _stopPositions();
+        _setLocationError('Telefonun konumu kapalı. Açınca kendiliğinden başlar.');
         return;
       }
-      locationError = null;
-      _posSub = Geolocator.getPositionStream(
+      final perm = await Geolocator.checkPermission();
+      if (perm == LocationPermission.denied || perm == LocationPermission.deniedForever) {
+        await _stopPositions();
+        _setLocationError('Konum izni verilmedi. Ayarlardan izin ver.');
+        return;
+      }
+      _setLocationError(null);
+      _posSub ??= Geolocator.getPositionStream(
         locationSettings: const LocationSettings(
           accuracy: LocationAccuracy.bestForNavigation,
           distanceFilter: 3,
         ),
-      ).listen(_onPosition, onError: (e) {
-        locationError = 'Konum alınamıyor: $e';
-        notifyListeners();
-      });
-    } catch (e) {
-      locationError = 'Konum başlatılamadı: $e';
-      notifyListeners();
+      ).listen(_onPosition, onError: (_) => _stopPositions(), onDone: () => _posSub = null);
+      // Dururken akıştan konum gelmeyebilir; uzun süre gelmediyse bir kez sor.
+      final last = _lastFix;
+      if (last == null || DateTime.now().difference(last).inSeconds > 15) {
+        final p = await Geolocator.getCurrentPosition(
+          locationSettings: const LocationSettings(accuracy: LocationAccuracy.high),
+        ).timeout(const Duration(seconds: 10));
+        _onPosition(p);
+      }
+    } catch (_) {
+      // GPS henüz bulamadı; birkaç saniye sonra yeniden denenir.
+    } finally {
+      _locBusy = false;
     }
   }
 
+  /// Uyarıdaki düğme: duruma göre konum ayarını ya da uygulama iznini açar.
+  Future<void> fixLocation() async {
+    try {
+      if (!await Geolocator.isLocationServiceEnabled()) {
+        await Geolocator.openLocationSettings();
+      } else if (await Geolocator.requestPermission() == LocationPermission.deniedForever) {
+        await Geolocator.openAppSettings();
+      }
+    } catch (_) {}
+    await _checkLocation();
+  }
+
   void _onPosition(Position p) {
+    _lastFix = DateTime.now();
     myPos = LatLng(p.latitude, p.longitude);
     mySpeed = p.speed < 0 ? 0 : p.speed;
     if (p.heading >= 0) myHeading = p.heading;
@@ -559,13 +614,19 @@ class Convoy extends ChangeNotifier {
     final now = DateTime.now();
     if (_lastLocSent == null || now.difference(_lastLocSent!).inMilliseconds > 2500) {
       _lastLocSent = now;
-      _bus?.publish('loc/${Profile.me.id}', {
-        'la': double.parse(p.latitude.toStringAsFixed(6)),
-        'lo': double.parse(p.longitude.toStringAsFixed(6)),
-        's': double.parse(mySpeed.toStringAsFixed(1)),
-      });
+      _publishLocation();
     }
     notifyListeners();
+  }
+
+  Future<void> _publishLocation() async {
+    final p = myPos;
+    if (p == null) return;
+    await _bus?.publish('loc/${Profile.me.id}', {
+      'la': double.parse(p.latitude.toStringAsFixed(6)),
+      'lo': double.parse(p.longitude.toStringAsFixed(6)),
+      's': double.parse(mySpeed.toStringAsFixed(1)),
+    });
   }
 
   /// Rota ekranı için anlık konum (izin isteyerek).

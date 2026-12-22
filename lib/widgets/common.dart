@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../theme.dart';
 
@@ -343,7 +344,7 @@ Future<String?> askText(
   String? label,
   String? hint,
   TextStyle? style,
-  bool upperCase = false,
+  bool code = false,
 }) {
   return showDialog<String>(
     context: context,
@@ -353,7 +354,7 @@ Future<String?> askText(
       label: label,
       hint: hint,
       style: style,
-      upperCase: upperCase,
+      code: code,
     ),
   );
 }
@@ -365,7 +366,7 @@ class _TextPrompt extends StatefulWidget {
     this.label,
     this.hint,
     this.style,
-    this.upperCase = false,
+    this.code = false,
   });
 
   final String title;
@@ -373,7 +374,7 @@ class _TextPrompt extends StatefulWidget {
   final String? label;
   final String? hint;
   final TextStyle? style;
-  final bool upperCase;
+  final bool code;
 
   @override
   State<_TextPrompt> createState() => _TextPromptState();
@@ -398,8 +399,11 @@ class _TextPromptState extends State<_TextPrompt> {
       content: TextField(
         controller: _controller,
         autofocus: true,
-        textCapitalization:
-            widget.upperCase ? TextCapitalization.characters : TextCapitalization.sentences,
+        textCapitalization: TextCapitalization.sentences,
+        keyboardType: widget.code ? TextInputType.number : null,
+        inputFormatters: widget.code
+            ? [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)]
+            : null,
         style: widget.style ?? MC.body(18),
         decoration: InputDecoration(
           labelText: widget.label,

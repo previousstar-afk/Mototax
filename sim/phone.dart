@@ -59,7 +59,7 @@ Future<void> main() async {
     } else {
       final code = await _waitFile('code', 60);
       sw.start();
-      await c.find(prettyCode(code).toLowerCase());
+      await c.find(' $code ');
       out['kodla_buldu_ms'] = sw.elapsedMilliseconds;
       out['konvoy'] = c.name;
       await c.join();

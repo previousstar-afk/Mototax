@@ -48,20 +48,8 @@ String randomId(int length) {
   return List.generate(length, (_) => chars[_rand.nextInt(chars.length)]).join();
 }
 
-/// Konvoy kodu: karışan harfler (0/O, 1/I/L) yok. Ekranda "K7·42X" gibi gösterilir.
-String newConvoyCode() {
-  const chars = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-  return List.generate(6, (_) => chars[_rand.nextInt(chars.length)]).join();
-}
+/// Konvoy kodu: düz 6 rakam (başında sıfır yok).
+String newConvoyCode() => '${100000 + _rand.nextInt(900000)}';
 
-/// Kullanıcının yazdığı kodu sadeleştirir ("k7·42 x" → "K742X").
-String normalizeCode(String input) {
-  return input
-      .toUpperCase()
-      .replaceAll('İ', 'I')
-      .replaceAll(RegExp(r'[^A-Z0-9]'), '');
-}
-
-/// "K742XA" → "K74·2XA"
-String prettyCode(String code) =>
-    code.length == 6 ? '${code.substring(0, 3)}·${code.substring(3)}' : code;
+/// Yazılan ya da mesajdan yapıştırılan koddan sadece rakamları alır.
+String normalizeCode(String input) => input.replaceAll(RegExp(r'\D'), '');

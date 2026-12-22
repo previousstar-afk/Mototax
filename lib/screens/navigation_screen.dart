@@ -262,7 +262,7 @@ class _NavigationScreenState extends State<NavigationScreen> {
                     children: [
                       const EmergencyBanner(),
                       _topCard(c, r, next, distToNext, onRoute),
-                      if (after != null && onRoute)
+                      if (after != null && onRoute && c.locationError == null)
                         Padding(
                           padding: const EdgeInsets.only(left: 16),
                           child: Container(

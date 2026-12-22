@@ -351,8 +351,8 @@ class _RoutePlanScreenState extends State<RoutePlanScreen> {
             spacing: 8,
             runSpacing: 8,
             children: [
-              _OptionChip(text: 'Otoyoldan kaçın', on: _options.avoidMotorway, onTap: () => _toggle('mw')),
-              _OptionChip(text: 'Gişesiz', on: _options.avoidToll, onTap: () => _toggle('tl')),
+              _OptionChip(text: 'Ücretli otoyolsuz', on: _options.avoidToll, onTap: () => _toggle('tl')),
+              _OptionChip(text: 'Sakin yollar · uzun', on: _options.avoidMotorway, onTap: () => _toggle('mw')),
               _OptionChip(text: 'Feribotsuz', on: _options.avoidFerry, onTap: () => _toggle('fr')),
             ],
           ),
@@ -398,7 +398,7 @@ class _RoutePlanScreenState extends State<RoutePlanScreen> {
 
   static String _excludeText(String ex) {
     if (ex.isEmpty) return 'hiçbiri';
-    const names = {'motorway': 'otoyoldan kaçın', 'toll': 'gişesiz', 'ferry': 'feribotsuz'};
+    const names = {'motorway': 'sakin yollar', 'toll': 'ücretli otoyolsuz', 'ferry': 'feribotsuz'};
     return ex.split(',').map((e) => names[e] ?? e).join(', ');
   }
 

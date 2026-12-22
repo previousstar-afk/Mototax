@@ -27,7 +27,7 @@ Future<void> main() async {
   final c = Convoy.i;
   final me = Profile.me.id;
   c
-    ..code = 'K7A42X'
+    ..code = '482913'
     ..name = 'Ege Turu'
     ..leaderId = me
     ..connection = 'bağlı'

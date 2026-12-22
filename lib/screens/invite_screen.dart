@@ -93,7 +93,7 @@ class _InviteScreenState extends State<InviteScreen> {
                     child: Column(
                       children: [
                         _row('Sürücü', '${c.members.length} kişi', divider: true),
-                        _row('Kod', prettyCode(c.code ?? ''), divider: true, yellow: true),
+                        _row('Kod', c.code ?? '', divider: true, yellow: true),
                         _row('Durum', c.started ? 'Yolda' : 'Toplanıyor'),
                       ],
                     ),

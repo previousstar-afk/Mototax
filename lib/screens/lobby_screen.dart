@@ -49,7 +49,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
     final c = Convoy.i;
     return 'MotoCall konvoyuma katıl!\n'
         'Konvoy: ${c.name}\n'
-        'Kod: ${prettyCode(c.code ?? '')}\n'
+        'Kod: ${c.code ?? ''}\n'
         'Uygulamada "Konvoya katıl"a bas ve kodu yaz.';
   }
 
@@ -115,7 +115,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
-                        KmStone(code: prettyCode(c.code ?? '')),
+                        KmStone(code: c.code ?? ''),
                         const SizedBox(width: 16),
                         Expanded(
                           child: Column(

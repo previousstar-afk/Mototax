@@ -47,9 +47,9 @@ class _HomeScreenState extends State<HomeScreen> {
       title: 'KONVOYA KATIL',
       confirm: 'BUL',
       label: 'Konvoy kodu',
-      hint: 'ABC·123',
+      hint: '482913',
       style: MC.display(32, color: MC.yellow),
-      upperCase: true,
+      code: true,
     );
     if (code == null || code.isEmpty || !mounted) return;
     setState(() => _busy = true);

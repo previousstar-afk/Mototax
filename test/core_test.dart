@@ -26,9 +26,10 @@ RouteResult _line() {
 
 void main() {
   test('kod sadeleştirme', () {
-    expect(normalizeCode('k7a·42 x'), 'K7A42X');
-    expect(prettyCode('K7A42X'), 'K7A·42X');
-    expect(newConvoyCode().length, 6);
+    expect(normalizeCode(' 482 913 '), '482913');
+    for (var i = 0; i < 200; i++) {
+      expect(newConvoyCode(), matches(RegExp(r'^[1-9]\d{5}$')));
+    }
   });
 
   test('rota izdüşümü ve sapma', () {

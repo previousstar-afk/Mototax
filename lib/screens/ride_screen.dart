@@ -123,7 +123,7 @@ class _RideScreenState extends State<RideScreen> {
                       const SizedBox(height: 8),
                     ],
                     if (c.locationError != null) ...[
-                      WarningBox(text: c.locationError!),
+                      WarningBox(text: c.locationError!, action: 'AÇ', onAction: c.fixLocation),
                       const SizedBox(height: 8),
                     ],
                     Row(

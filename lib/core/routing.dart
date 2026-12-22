@@ -159,31 +159,76 @@ class RouteResult {
 const _dist = Distance();
 
 /// Noktalar arasında (sırayla) motor rotası hesaplar.
-/// Seçenekler birlikte desteklenmezse tek tek dener; hangisinin uygulandığı [RouteResult.excluded]'da.
+/// Kaçınma seçeneği varsa bunu destekleyen Valhalla'yı kullanır; ona ulaşılamazsa
+/// normal rotayı verir ve [RouteResult.excluded] boş kalır (ekranda uyarı çıkar).
 Future<RouteResult> fetchRoute(List<LatLng> waypoints,
     {RouteOptions options = const RouteOptions()}) async {
-  final parts = options.exclude.isEmpty ? <String>[] : options.exclude.split(',');
-  final attempts = <String>[
-    if (parts.isNotEmpty) parts.join(','),
-    if (parts.length > 1) ...parts,
-    '',
-  ];
-  Object? last;
-  for (final ex in attempts) {
+  if (waypoints.length < 2) throw Exception('En az iki nokta gerekli');
+  if (options.exclude.isNotEmpty) {
     try {
-      return await _fetchOnce(waypoints, ex);
-    } catch (e) {
-      last = e;
-      final msg = e.toString();
-      // Sadece "bu seçenek desteklenmiyor" hatasında bir sonrakini dene.
-      if (!msg.contains('xclude') && !msg.contains('not supported')) rethrow;
-    }
+      return await _fetchAvoiding(waypoints, options);
+    } catch (_) {}
   }
-  throw last ?? Exception('Rota bulunamadı');
+  return _fetchOnce(waypoints);
 }
 
-Future<RouteResult> _fetchOnce(List<LatLng> waypoints, String exclude) async {
-  if (waypoints.length < 2) throw Exception('En az iki nokta gerekli');
+Future<RouteResult> _fetchAvoiding(List<LatLng> waypoints, RouteOptions o) async {
+  final res = await http
+      .post(
+        Uri.https('valhalla1.openstreetmap.de', '/route'),
+        headers: {..._headers, 'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'locations': [
+            for (final p in waypoints) {'lat': p.latitude, 'lon': p.longitude, 'type': 'break'},
+          ],
+          'costing': 'motorcycle',
+          'costing_options': {
+            'motorcycle': {
+              'use_highways': o.avoidMotorway ? 0.0 : 0.5,
+              'use_tolls': o.avoidToll ? 0.0 : 0.5,
+              'use_ferry': o.avoidFerry ? 0.0 : 0.5,
+            },
+          },
+          'format': 'osrm',
+          'shape_format': 'geojson',
+        }),
+      )
+      .timeout(const Duration(seconds: 15));
+  final j = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+  if (res.statusCode != 200 || j['code'] != 'Ok') throw Exception('Rota bulunamadı');
+  return _parse(j, o.exclude);
+}
+
+/// Sıkıştırılmış çizgi (polyline6) ya da GeoJSON → noktalar.
+List<LatLng> _geometry(dynamic g) {
+  if (g is Map) {
+    return [
+      for (final c in g['coordinates'] as List)
+        LatLng(((c as List)[1] as num).toDouble(), (c[0] as num).toDouble()),
+    ];
+  }
+  final s = g as String;
+  final out = <LatLng>[];
+  var i = 0, lat = 0, lon = 0;
+  int next() {
+    var shift = 0, r = 0, b = 0;
+    do {
+      b = s.codeUnitAt(i++) - 63;
+      r |= (b & 31) << shift;
+      shift += 5;
+    } while (b >= 32);
+    return (r & 1) == 1 ? ~(r >> 1) : r >> 1;
+  }
+
+  while (i < s.length) {
+    lat += next();
+    lon += next();
+    out.add(LatLng(lat / 1e6, lon / 1e6));
+  }
+  return out;
+}
+
+Future<RouteResult> _fetchOnce(List<LatLng> waypoints) async {
   final coords = waypoints
       .map((p) => '${p.longitude.toStringAsFixed(6)},${p.latitude.toStringAsFixed(6)}')
       .join(';');
@@ -193,18 +238,18 @@ Future<RouteResult> _fetchOnce(List<LatLng> waypoints, String exclude) async {
     'steps': 'true',
     'alternatives': 'false',
   };
-  if (exclude.isNotEmpty) params['exclude'] = exclude;
   final uri = Uri.https('router.project-osrm.org', '/route/v1/driving/$coords', params);
   final res = await http.get(uri, headers: _headers).timeout(const Duration(seconds: 15));
   final j = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
   if (res.statusCode != 200 || j['code'] != 'Ok') {
     throw Exception(j['message']?.toString() ?? 'Rota bulunamadı');
   }
+  return _parse(j, '');
+}
+
+RouteResult _parse(Map<String, dynamic> j, String exclude) {
   final route = (j['routes'] as List).first as Map<String, dynamic>;
-  final pts = <LatLng>[
-    for (final c in (route['geometry']['coordinates'] as List))
-      LatLng(((c as List)[1] as num).toDouble(), (c[0] as num).toDouble()),
-  ];
+  final pts = _geometry(route['geometry']);
   final cumulative = cumulativeDistances(pts);
 
   final steps = <RouteStep>[];

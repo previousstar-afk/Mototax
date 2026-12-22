@@ -66,7 +66,7 @@ Future<void> _shot(WidgetTester t, Widget screen, String name, {int waitMs = 0})
   }
   await expectLater(find.byKey(_key), matchesGoldenFile('shots/$name.png'));
   await t.pumpWidget(const SizedBox.shrink());
-  await t.pump(const Duration(seconds: 16));
+  await t.pump(const Duration(seconds: 40));
 }
 
 void _setupConvoy({bool started = true}) {
@@ -109,6 +109,12 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUpAll(() async {
+    // Test ortamında telefon eklentileri yok; yerlerine boş cevap verilir.
+    final m = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    m.setMockMethodCallHandler(const MethodChannel('plugins.flutter.io/path_provider'),
+        (_) async => Directory.systemTemp.path);
+    m.setMockMethodCallHandler(
+        const MethodChannel('com.ryanheise.just_audio.methods'), (_) async => <String, dynamic>{});
     HttpOverrides.global = null; // gerçek internet (harita, rota, radyo)
     SharedPreferences.setMockInitialValues({
       'profile.id': 'ahmet1',

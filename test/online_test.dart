@@ -35,13 +35,22 @@ void main() {
     expect(r.steps.last.type, 'arrive');
   });
 
-  test('rota seçenekleri (otoyoldan ve gişeden kaçın)', () async {
-    final r = await fetchRoute(
-      const [LatLng(38.4370, 27.1430), LatLng(38.3240, 26.3030)],
-      options: const RouteOptions(avoidMotorway: true, avoidToll: true),
-    );
-    print('kaçınan rota: ${(r.distance / 1000).toStringAsFixed(1)} km, uygulanan: "${r.excluded}"');
-    expect(r.distance, greaterThan(50000));
+  test('rota seçenekleri gerçekten uygulanıyor (otoyol ve gişe)', () async {
+    const pts = [LatLng(38.4370, 27.1430), LatLng(38.3240, 26.3030)];
+    // Ücretli/otoyol yollar "O-32" gibi adlandırılır.
+    bool motorway(RouteResult r) => r.steps.any((s) => RegExp(r'\bO-?\d').hasMatch(s.road));
+    final normal = await fetchRoute(pts);
+    final r = await fetchRoute(pts,
+        options: const RouteOptions(avoidMotorway: true, avoidToll: true));
+    print('normal ${(normal.distance / 1000).round()} km otoyol=${motorway(normal)}; '
+        'kaçınan ${(r.distance / 1000).round()} km ${(r.duration / 60).round()} dk '
+        'otoyol=${motorway(r)} uygulanan="${r.excluded}" ${r.steps.length} adım: '
+        '${r.steps.take(8).map((s) => s.text).join(' | ')}');
+    expect(motorway(normal), isTrue);
+    expect(r.excluded, 'motorway,toll');
+    expect(motorway(r), isFalse);
+    expect(r.steps.last.type, 'arrive');
+    expect(r.cumulative.last, closeTo(r.distance, r.distance * 0.02));
   });
 
   test('harita karoları gerçekten farklı yerleri gösteriyor', () async {

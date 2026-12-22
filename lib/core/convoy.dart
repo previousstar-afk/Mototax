@@ -200,7 +200,13 @@ class Convoy extends ChangeNotifier {
         leaderId = (others..sort((a, b) => a.id.compareTo(b.id))).first.id;
         await _publishMeta();
       }
-      await bus.publish('m/${Profile.me.id}', null, retain: true);
+      // Kalp atışı "ayrıldım"dan sonra gidip bizi listeye geri sokmasın.
+      _heartbeat?.cancel();
+      joined = false;
+      for (var i = 0; i < 3; i++) {
+        await bus.publish('m/${Profile.me.id}', null, retain: true);
+        await Future.delayed(const Duration(milliseconds: 250));
+      }
     }
     _heartbeat?.cancel();
     _sweep?.cancel();
@@ -345,7 +351,7 @@ class Convoy extends ChangeNotifier {
   void _sweepMembers() {
     final now = DateTime.now();
     final gone = members.values
-        .where((m) => m.id != Profile.me.id && now.difference(m.seen).inSeconds > 50)
+        .where((m) => m.id != Profile.me.id && now.difference(m.seen).inSeconds > 30)
         .map((m) => m.id)
         .toList();
     if (gone.isEmpty) {

@@ -21,6 +21,7 @@ class VoiceMesh {
   MediaStream? _local;
   final Map<String, _Peer> _peers = {};
   Timer? _statsTimer;
+  Timer? _retryTimer;
   bool _muted = false;
   bool _disposed = false;
 
@@ -75,6 +76,7 @@ class VoiceMesh {
       'video': false,
     });
     trace?.call('mikrofon hazır');
+    _retryTimer = Timer.periodic(const Duration(seconds: 2), (_) => _enqueue(_resend));
     _applyMute();
     _statsTimer = Timer.periodic(const Duration(milliseconds: 400), (_) => _pollLevels());
   }
@@ -156,7 +158,9 @@ class VoiceMesh {
     }
     pc.onIceCandidate = (c) {
       if (c.candidate == null) return;
-      signal(id, {'k': 'ice', 's': session, 'c': c.candidate, 'm': c.sdpMid, 'i': c.sdpMLineIndex});
+      final cand = {'c': c.candidate, 'm': c.sdpMid, 'i': c.sdpMLineIndex};
+      peer.sent.add(cand);
+      signal(id, {'k': 'ice', 's': session, ...cand});
     };
     pc.onConnectionState = (s) {
       peer.state = s;
@@ -167,10 +171,33 @@ class VoiceMesh {
     return peer;
   }
 
+  /// Sunucu bazen mesaj düşürüyor. Bağlanana kadar teklifi, cevabı ve
+  /// adresleri 2 saniyede bir yeniden gönderir.
+  Future<void> _resend() async {
+    if (_disposed) return;
+    for (final e in _peers.entries.toList()) {
+      final p = e.value;
+      if (p.state == RTCPeerConnectionState.RTCPeerConnectionStateConnected ||
+          DateTime.now().difference(p.created).inMilliseconds < 1800) continue;
+      trace?.call('${e.key} tekrar gönderiliyor');
+      if (p.caller && !p.remoteSet) await _sendDescription(e.key, p);
+      if (p.sent.isNotEmpty) {
+        await signal(e.key, {'k': 'ices', 's': p.session, 'l': p.sent});
+      }
+    }
+  }
+
+  Future<void> _sendDescription(String id, _Peer p) async {
+    final d = await p.pc.getLocalDescription();
+    if (d == null) return;
+    await signal(id, {'k': d.type, 's': p.session, 'sdp': d.sdp, 't': d.type});
+  }
+
   Future<void> _call(String id) async {
     final session = '${DateTime.now().microsecondsSinceEpoch}';
     trace?.call('$id aranıyor');
     final peer = await _create(id, session);
+    peer.caller = true;
     final offer = await peer.pc.createOffer({'offerToReceiveAudio': true});
     await peer.pc.setLocalDescription(offer);
     await signal(id, {'k': 'offer', 's': session, 'sdp': offer.sdp, 't': offer.type});
@@ -184,10 +211,16 @@ class VoiceMesh {
     if (_disposed || _local == null || from == myId) return;
     final kind = data['k'];
     final session = '${data['s'] ?? ''}';
-    if (kind != 'ice') trace?.call('$from geldi: $kind');
+    if (kind != 'ice' && kind != 'ices') trace?.call('$from geldi: $kind');
     try {
       if (kind == 'offer') {
-        if (_peers.containsKey(from)) await _close(from);
+        final old = _peers[from];
+        if (old != null && old.session == session) {
+          // Aynı teklif tekrar geldi: cevabımız ulaşmamış, yeniden gönder.
+          if (old.remoteSet) await _sendDescription(from, old);
+          return;
+        }
+        if (old != null) await _close(from);
         final peer = await _create(from, session);
         peer.pending.addAll(_early.remove('$from/$session') ?? const []);
         _early.removeWhere((k, _) => k.startsWith('$from/'));
@@ -205,6 +238,10 @@ class VoiceMesh {
             RTCSessionDescription(data['sdp'] as String?, data['t'] as String?));
         peer.remoteSet = true;
         await peer.flushCandidates();
+      } else if (kind == 'ices') {
+        for (final c in (data['l'] as List? ?? const [])) {
+          await _onSignal(from, {'k': 'ice', 's': session, ...(c as Map).cast<String, dynamic>()});
+        }
       } else if (kind == 'ice') {
         final peer = _peers[from];
         final cand = RTCIceCandidate(
@@ -279,6 +316,7 @@ class VoiceMesh {
   Future<void> dispose() async {
     _disposed = true;
     _statsTimer?.cancel();
+    _retryTimer?.cancel();
     for (final id in _peers.keys.toList()) {
       await _close(id);
     }
@@ -298,6 +336,8 @@ class _Peer {
   final DateTime created = DateTime.now();
   RTCPeerConnectionState? state;
   bool remoteSet = false;
+  bool caller = false;
+  final List<Map<String, dynamic>> sent = [];
   final List<RTCIceCandidate> pending = [];
 
   Future<void> flushCandidates() async {

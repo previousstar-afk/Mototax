@@ -1,0 +1,25 @@
+name: harita deneme
+on: { push: { branches: [motocall] } }
+permissions: { contents: write }
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - run: |
+          mkdir o; UA='MotoCall/0.2 (github.com/previousstar-afk/Mototax)'
+          for zxy in 15/18857/12620 15/18858/12620 13/4714/3155; do n=$(echo $zxy | tr / _)
+            curl -s -A "$UA" -w "carto $zxy %{http_code}\n" -o o/carto_$n.png https://a.basemaps.cartocdn.com/dark_all/$zxy.png
+            curl -s -A "$UA" -w "osm $zxy %{http_code}\n" -o o/osm_$n.png https://tile.openstreetmap.org/$zxy.png
+          done | tee o/info.txt
+          curl -s -w "\nofm %{http_code}\n" https://tiles.openfreemap.org/planet | head -c 1500 >> o/info.txt
+          curl -s https://tiles.openfreemap.org/styles/dark -o o/ofm_dark.json; curl -s https://tiles.openfreemap.org/styles/liberty -o o/ofm_liberty.json
+          for p in vector_map_tiles vector_tile_renderer flutter_map maplibre maplibre_gl; do curl -s https://pub.dev/api/packages/$p | jq -r '.versions[-6:][]|[.pubspec.name,.version,.published[0:10],(.pubspec.dependencies.flutter_map|tostring),(.pubspec.dependencies.vector_tile_renderer|tostring)]|@tsv'; done >> o/info.txt
+          flutter create --platforms=android,linux --project-name motocall . >/dev/null
+          (flutter pub add vector_map_tiles 2>&1 | tail -30; grep vector_map pubspec.yaml; git checkout pubspec.yaml; flutter pub add 'vector_map_tiles:^10.0.0-0' 2>&1 | tail -20) >> o/info.txt || true
+          tar czf harita.tgz o
+      - uses: softprops/action-gh-release@v2
+        if: always()
+        with: { tag_name: 'motocall-probe-${{ github.run_number }}', files: harita.tgz, prerelease: true, make_latest: false, target_commitish: '${{ github.sha }}' }

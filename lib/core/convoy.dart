@@ -162,7 +162,8 @@ class Convoy extends ChangeNotifier {
     members[Profile.me.id] = Member(Profile.me.id, Profile.me.name, Profile.me.phone);
     await _publishPresence();
     await _hello();
-    _heartbeat = Timer.periodic(const Duration(seconds: 15), (_) => _publishPresence());
+    // Kaybolan mesajlara karşı: herkes kendini, lider konvoyun tamamını düzenli yeniler.
+    _heartbeat = Timer.periodic(const Duration(seconds: 6), (_) => _answerHello());
     _sweep = Timer.periodic(const Duration(seconds: 10), (_) => _sweepMembers());
     try {
       await WakelockPlus.enable();
@@ -695,7 +696,9 @@ class Convoy extends ChangeNotifier {
   // ───────────────────────── uyarılar ─────────────────────────
 
   Future<void> sendAlert(String kind) async {
-    await _bus?.publish('alert', {
+    final bus = _bus;
+    if (bus == null) return;
+    final data = {
       'k': kind,
       'id': Profile.me.id,
       'n': Profile.me.name,
@@ -703,7 +706,12 @@ class Convoy extends ChangeNotifier {
       if (myPos != null) 'la': myPos!.latitude,
       if (myPos != null) 'lo': myPos!.longitude,
       'ts': DateTime.now().millisecondsSinceEpoch,
-    });
+    };
+    // Uyarı kaybolmasın: birkaç kez gönderilir, alan telefon tekrarları göstermez.
+    for (var i = 0; i < 4; i++) {
+      await bus.publish('alert', data);
+      await Future.delayed(const Duration(milliseconds: 1200));
+    }
   }
 
   void showEmergencyBanner(ConvoyAlert a) {

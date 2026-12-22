@@ -233,7 +233,7 @@ class _RoutePlanScreenState extends State<RoutePlanScreen> {
                       onLongPress: (_, p) => _onLongPress(p),
                     ),
                     children: [
-                      darkTiles(),
+                      mapTiles(),
                       if (r != null) PolylineLayer(polylines: routeLines(r)),
                       MarkerLayer(markers: [
                         if (me != null) myMarker(me, Convoy.i.myHeading),

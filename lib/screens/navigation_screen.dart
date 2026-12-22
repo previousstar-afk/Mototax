@@ -233,7 +233,7 @@ class _NavigationScreenState extends State<NavigationScreen> {
                     },
                   ),
                   children: [
-                    darkTiles(),
+                    mapTiles(),
                     if (r != null)
                       PolylineLayer(polylines: routeLines(r, doneAlong: onRoute ? proj!.along : null)),
                     MarkerLayer(markers: [
@@ -299,6 +299,16 @@ class _NavigationScreenState extends State<NavigationScreen> {
                             label: _voiceGuide ? 'Sesli tarifi kapat' : 'Sesli tarifi aç',
                             bg: const Color(0xEB0F1011),
                             onTap: () => setState(() => _voiceGuide = !_voiceGuide),
+                          ),
+                          const SizedBox(width: 8),
+                          ValueListenableBuilder<bool>(
+                            valueListenable: mapNight,
+                            builder: (_, night, __) => RoundIcon(
+                              icon: night ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
+                              label: night ? 'Gündüz haritası' : 'Gece haritası',
+                              bg: const Color(0xEB0F1011),
+                              onTap: () => mapNight.value = !night,
+                            ),
                           ),
                           const SizedBox(width: 8),
                           RoundIcon(

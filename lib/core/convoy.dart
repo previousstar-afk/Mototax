@@ -309,10 +309,12 @@ class Convoy extends ChangeNotifier {
         }
         break;
       case 'music':
+        final before = '$musicOn ${station?.url}';
         musicOn = d?['on'] == true;
         final s = d?['s'];
         station = s is Map ? Station.fromJson(s.cast<String, dynamic>()) : null;
-        unawaited(_applyMusic());
+        // Lider bilgiyi düzenli yeniler; değişmediyse çalanı bozma.
+        if (before != '$musicOn ${station?.url}') unawaited(_applyMusic());
         break;
       case 'hello':
         final from = d?['id'];

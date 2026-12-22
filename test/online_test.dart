@@ -44,14 +44,18 @@ void main() {
     expect(r.distance, greaterThan(50000));
   });
 
-  test('harita karoları (CARTO koyu)', () async {
-    final res = await http.get(
-      Uri.parse('https://a.basemaps.cartocdn.com/dark_all/12/2357/1574.png'),
-      headers: {'User-Agent': 'MotoCall/0.2'},
-    );
-    print('karo: ${res.statusCode}, ${res.bodyBytes.length} bayt, ${res.headers['content-type']}');
-    expect(res.statusCode, 200);
-    expect(res.headers['content-type'], contains('image'));
+  test('harita karoları gerçekten farklı yerleri gösteriyor', () async {
+    final seen = <String>{};
+    for (final x in [4714, 4715, 4716]) {
+      final res = await http.get(
+        Uri.parse('https://tile.openstreetmap.org/13/$x/3155.png'),
+        headers: {'User-Agent': 'flutter_map (com.motocall.motocall)'},
+      );
+      expect(res.statusCode, 200);
+      seen.add(res.bodyBytes.join(','));
+    }
+    print('farklı karo sayısı: ${seen.length} / 3');
+    expect(seen.length, 3); // hepsi aynıysa harita değil uyarı resmidir
   });
 
   test('radyo listesi', () async {

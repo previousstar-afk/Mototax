@@ -7,12 +7,36 @@ import '../core/profile.dart';
 import '../core/routing.dart';
 import '../theme.dart';
 
-/// Karanlık (asfalt renkli) OpenStreetMap haritası katmanı.
-Widget darkTiles() => TileLayer(
-      urlTemplate: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png',
-      subdomains: const ['a', 'b', 'c', 'd'],
-      userAgentPackageName: 'com.motocall.motocall',
-      maxZoom: 19,
+/// Gece görünümü açık mı? (gündüz: açık renk, güneşte okunur)
+final ValueNotifier<bool> mapNight = ValueNotifier(false);
+
+// Gündüz: kontrast artırılır, beyaz yollar belirginleşir.
+const _day = ColorFilter.matrix([
+  1.7, 0, 0, 0, -178, //
+  0, 1.7, 0, 0, -178, //
+  0, 0, 1.7, 0, -178, //
+  0, 0, 0, 1, 0,
+]);
+
+// Gece: renkler ters çevrilir.
+const _night = ColorFilter.matrix([
+  0.21, -1.18, -0.22, 0, 336, //
+  -0.60, -0.37, -0.22, 0, 336, //
+  -0.60, -1.18, 0.59, 0, 336, //
+  0, 0, 0, 1, 0,
+]);
+
+/// OpenStreetMap haritası (anahtar gerektirmez).
+Widget mapTiles() => ValueListenableBuilder<bool>(
+      valueListenable: mapNight,
+      builder: (_, night, __) => ColorFiltered(
+        colorFilter: night ? _night : _day,
+        child: TileLayer(
+          urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+          userAgentPackageName: 'com.motocall.motocall',
+          maxNativeZoom: 19,
+        ),
+      ),
     );
 
 /// Harita köşesindeki zorunlu kaynak yazısı.
@@ -24,7 +48,7 @@ class MapCredit extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       color: const Color(0x99000000),
-      child: Text('© OpenStreetMap · © CARTO', style: MC.body(10, color: MC.grey)),
+      child: Text('© OpenStreetMap', style: MC.body(10, color: MC.grey)),
     );
   }
 }
@@ -37,7 +61,7 @@ List<Polyline> routeLines(RouteResult r, {double? doneAlong}) {
         points: r.points,
         strokeWidth: 7,
         color: MC.yellow,
-        borderStrokeWidth: 2,
+        borderStrokeWidth: 3,
         borderColor: MC.asphalt,
       ),
     ];
@@ -60,7 +84,7 @@ List<Polyline> routeLines(RouteResult r, {double? doneAlong}) {
         points: rest,
         strokeWidth: 7,
         color: MC.yellow,
-        borderStrokeWidth: 2,
+        borderStrokeWidth: 3,
         borderColor: MC.asphalt,
       ),
   ];

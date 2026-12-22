@@ -246,7 +246,7 @@ class _MapPickScreenState extends State<MapPickScreen> {
               ),
               onPositionChanged: (camera, hasGesture) => _center = camera.center,
             ),
-            children: [darkTiles()],
+            children: [mapTiles()],
           ),
           const IgnorePointer(
             child: Center(

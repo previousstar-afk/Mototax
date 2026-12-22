@@ -25,7 +25,9 @@ jobs:
           {
             flutter create --org com.motocall --project-name motocall --platforms=linux . &&
             flutter build linux --release -t sim/phone.dart &&
-            timeout -k 5 480 bash sim/run.sh
+            timeout -k 5 480 bash sim/run.sh; pkill -9 pulseaudio;
+            flutter build linux --release -t sim/map.dart &&
+            timeout 90 dbus-run-session xvfb-run -a build/linux/x64/release/bundle/motocall
           } > sim.log 2>&1 || true
           tail -c 20000 sim.log
       - uses: softprops/action-gh-release@v2
@@ -33,7 +35,9 @@ jobs:
         with:
           tag_name: motocall-sim-${{ github.run_number }}
           name: 5 telefon testi (${{ github.run_number }})
-          files: sim.log
+          files: |
+            sim.log
+            /tmp/harita_*.png
           prerelease: true
           make_latest: false
           target_commitish: ${{ github.sha }}
